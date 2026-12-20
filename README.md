@@ -1,0 +1,41 @@
+# Linux Insight
+
+Linux Insight is a local system monitor for a Linux laptop. The first release will show real measurements, processes and available sensors in a browser. Later releases will add local history, alerts, service and log inspection, and optional conversational diagnostics.
+
+**Stage 0 — project foundation.** This checkout contains development guidance, configuration examples and design documents. Application entry points and test suites start in later stages. See the [development plan](docs/PLAN.md) for scope and acceptance criteria.
+
+## Check the development environment
+
+Use Linux with Git, Python 3.12, uv, Node.js 24 LTS and npm. The Python series is recorded in [.python-version](.python-version) and the tested Node release in [.nvmrc](.nvmrc). GitHub CLI is used for remote operations.
+
+On the original development laptop, the project tools live under the user's local data directory. Activate them in the current Bash session before starting Codex or running development commands.
+
+```bash
+export PATH="$HOME/.local/share/linux-insight/toolchain/bin:$PATH"
+```
+
+On another machine, install the matching tools with your preferred user-level version manager. From the repository root, verify the selected tools.
+
+```bash
+git --version
+python3 --version
+uv --version
+uv python find --offline --system
+node --version
+npm --version
+```
+
+The [configuration example](.env.example) describes planned defaults. It is safe to leave the API key blank. Future credentials belong in the backend environment only. The monitor must work offline.
+
+## Navigate the project
+
+| Area | Start here |
+| --- | --- |
+| Product scope, privacy and performance goals | [Requirements](docs/PRD.md) |
+| Module boundaries and data flow | [Architecture](docs/ARCHITECTURE.md) |
+| Approved choices and trade-offs | [Decision log](docs/DECISIONS.md) |
+| Backend and Linux data sources | [Backend guide](backend/README.md) |
+| Browser dashboard | [Frontend guide](frontend/README.md) |
+| Codex workflow, checks and documentation rules | [Project instructions](AGENTS.md) |
+
+Use a short-lived branch for each approved change. Check the diff, run applicable checks and record actual results before requesting publication. Keep private measurements, logs and credentials out of Git.

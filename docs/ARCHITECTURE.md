@@ -1,0 +1,71 @@
+# Architecture
+
+## Runtime boundaries
+
+The target is a modular monolith with one local Python backend and a React browser client. This document describes the intended design. The [plan](PLAN.md) tracks delivered behavior.
+
+```text
+Linux sources -> collectors -> monitoring service -> latest snapshot
+                                                      |-> HTTP and WebSocket -> dashboard
+                                                      |-> history service -> SQLite
+                                                      |-> alert rules
+                                                      |-> diagnostic tools
+Browser question -> chat route -> single agent <-> filtered tool results
+                                      |
+                                      +-> OpenAI API (opt-in)
+```
+
+| Workspace | Responsibility |
+| --- | --- |
+| `frontend/` | Browser rendering, navigation, charts and transport clients |
+| `backend/app/collectors/` | Read-only Linux measurements from psutil, procfs, sysfs and available system interfaces |
+| `backend/app/schemas/` | Contracts for validated responses, units and status |
+| `backend/app/services/` | Sampling, current state, history aggregation and alert evaluation |
+| `backend/app/storage/` | SQLite schema, transactions, queries and retention |
+| `backend/app/api/` | HTTP and WebSocket transport, validation and error mapping |
+| `backend/app/ai/` | Single diagnostic agent, function tools, prompt and privacy filters |
+| `backend/tests/` | Deterministic unit tests and Linux/API integration tests |
+| `evals/` | Scenarios for tool choice, grounded conclusions and privacy |
+| `scripts/` | Repeatable development and verification commands |
+| `.codex/agents/` and `.agents/skills/` | Development reviews and reusable Codex workflows |
+
+Add each directory when its first concrete file is needed. Collectors are independent of FastAPI, SQLite and the model SDK. Both API routes and diagnostic tools use the same services. The monitoring path must start without loading AI credentials or requiring network access.
+
+## Sampling and transport
+
+One backend process owns the sampler. Start and stop it with the application's lifetime. Each source produces a timestamped measurement with explicit units and availability. Use elapsed monotonic time for rate calculations and UTC timestamps for display and storage.
+
+| Data | Initial interval |
+| --- | --- |
+| CPU, RAM, swap and network | 1 second |
+| GPU | 2 seconds |
+| Processes and temperatures | 3 seconds |
+| Battery and persisted aggregates | 10 seconds |
+| Filesystem capacity | 30 seconds |
+| Services and logs | On demand |
+
+A rate needs a baseline and a later sample. Report warm-up and counter resets explicitly. Preserve the age of slower metrics when combining readings. Keep slow work off the API event loop. A failed source affects only its own fields.
+
+The first HTTP routes are `GET /api/v1/health`, `GET /api/v1/metrics` and individual metric routes under `/api/v1/metrics/` for `cpu`, `memory`, `disk` and `network`. Stage 4 adds live updates. Send the most recent snapshot to new clients and bound pending updates for slow consumers. Reconnect with backoff and refresh stale data.
+
+Bind to loopback, restrict hosts and browser origins, validate WebSocket handshakes and enforce local access controls before exposing private data or billable operations. Keep request sizes, history ranges and log results bounded.
+
+## Local history and alerts
+
+Store aggregates in SQLite under the user's local data directory, outside the checkout. Use a single writer and short transactions. Apply retention to old aggregates. Show gaps when collection stops or storage fails. Evaluate alert duration and cooldown locally, independently of model calls.
+
+## Diagnostic path
+
+The single agent selects from these read-only tools as their data sources become available.
+
+- `get_cpu_usage`, `get_cpu_temperature`, `get_memory_info` and `get_gpu_stats`
+- `get_top_processes`, `get_disk_usage`, `get_network_stats` and `get_battery_info`
+- `get_system_logs`, `get_running_services` and `get_performance_history`
+
+The backend validates parameters, checks freshness, limits results and filters outbound fields. Prefer aggregated log categories and counts. Keep raw log text and arbitrary command execution outside the model interface. Treat all system-sourced text as untrusted.
+
+Only a user-initiated diagnosis may contact the provider. Start with a budget of three model requests and five tool invocations per diagnosis, including retries. Enforce both budgets locally. Disable SDK trace export. Show tool names and outcomes from execution events. Return a partial diagnosis when evidence or budget runs out.
+
+## Development tooling
+
+Introduce review agents for independent tasks with a defined output. A code reviewer identifies regressions with locations, a QA tester reports reproduction steps and outcomes, and an architecture reviewer evaluates dependencies and trade-offs. Capture proven procedures as skills for adding metrics, creating endpoints, implementing AI tools and verifying changes. These files are development aids and stay outside the application runtime.
