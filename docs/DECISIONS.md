@@ -1,6 +1,8 @@
 # Architecture decision log
 
-The following choices were accepted for the initial design. Their implementation follows the [delivery plan](PLAN.md). When a decision changes, append its replacement and identify the superseded entry.
+The [delivery plan](PLAN.md) tracks implementation and verification. When a decision changes, append its replacement and identify the superseded entry.
+
+## Initial design
 
 | ID | Choice and context | Trade-off and consequence |
 | --- | --- | --- |
@@ -16,3 +18,13 @@ The following choices were accepted for the initial design. Their implementation
 | D10 | Use scoped Codex instructions and add skills and reviewers as patterns emerge | Smaller local instructions require explicit discovery when working from the project root |
 | D11 | Use short-lived Git branches and Conventional Commits | Small changes aid review. Require explicit permission before publishing or merging into main |
 | D12 | Target a private GitHub repository named `DaniCh14/linux-insight` | Remote creation requires separate confirmation. Local history can progress independently |
+
+## Stage 1 — Linux collectors
+
+| ID | Choice and context | Trade-off and consequence |
+| --- | --- | --- |
+| D13 | Keep collection independent of scheduling. The caller passes the previous CPU and network samples into each read | Collectors can run offline and return immediately after reading the source. Callers must retain a baseline and schedule the next read |
+| D14 | Return a typed `Sample` with a UTC timestamp and a value or a source error. Read RAM and swap independently | A failed source leaves other readings usable. Consumers must handle `access_denied` and `unavailable` without exposing system paths |
+| D15 | Preserve raw counters and report `warming_up`, `counter_reset` or `invalid_interval` when a rate cannot be computed | A missing rate stays distinct from a measured zero. The next interval can use the current counters as its baseline |
+| D16 | Compute aggregate CPU usage from busy and total CPU time deltas across all logical CPUs. Count I/O wait as idle and guest time once | The result stays on a 0–100% scale for the whole machine. Per-core load requires separate readings |
+| D17 | Compute receive and transmit rates in bytes per second from raw per-interface counters and monotonic elapsed time | Wall-clock adjustments cannot distort rates. New or returning interfaces need a fresh baseline. Consumers can identify loopback traffic separately |
