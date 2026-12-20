@@ -11,7 +11,7 @@ Use Linux with Git, Python 3.12, uv, Node.js 24 LTS and npm. The Python series i
 On the original development laptop, the project tools live under the user's local data directory. Activate them in the current Bash session before starting Codex or running development commands.
 
 ```bash
-export PATH="$HOME/.local/share/linux-insight/toolchain/bin:$PATH"
+export PATH="$HOME/.local/share/linux-insight-tools/toolchain/bin:$PATH"
 ```
 
 On another machine, install the matching tools with your preferred user-level version manager. From the repository root, verify the selected tools.
