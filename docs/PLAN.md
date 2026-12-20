@@ -2,16 +2,23 @@
 
 Work through one approved stage at a time. Each stage requires a review of the diff, updated documentation, actual verification results and remaining limitations. A completed stage does not authorize implementation of the next one.
 
-## Foundation
+## Current progress
 
-- **0 — Project foundation** (complete locally). Initialize Git locally, select tools, document the product, architecture and decisions, and establish scoped Codex guidance. Verify version selection, links, instruction coverage, ignore rules and the absence of credentials in the example configuration.
+- **Stage 0 — merged into `main` in PR #1.** Established the Git workflow, development environment, product requirements, architecture and scoped Codex instructions.
+- **Stage 1 — complete locally on `feat/linux-collectors`.** Implemented and verified five independent reads for CPU, RAM, swap, filesystem capacity and per-interface traffic. The [backend guide](../backend/README.md) includes a runnable example. [Decisions D13–D17](DECISIONS.md) explain the measurement contract.
+
+## Next steps
+
+1. After publication approval, push `feat/linux-collectors` and open a pull request with the verification results below. Review the changes and obtain approval before merging into `main`.
+2. Once stage 2 is approved, expose the collectors through a loopback-only FastAPI application. Implement `GET /api/v1/health`, `GET /api/v1/metrics` and individual routes for `cpu`, `memory`, `disk` and `network` under `/api/v1/metrics/`.
+3. Validate the response schemas and OpenAPI document. Test first reads, valid zero values, subsequent rates and partial failures. A denied source must leave other measurements available with their original timestamps and units.
 
 ## MVP 1 — Local system monitor
 
 | Stage | Deliverable | Acceptance criteria |
 | --- | --- | --- |
-| 1 | CPU, memory, filesystem and network collectors | Pytest covers units, baselines, counter resets and inaccessible sources. Real measurements are cross-checked on Linux without root, a server or AI |
-| 2 | FastAPI health and metric routes | Loopback API validates responses, exposes OpenAPI and passes integration tests for successful and partial reads |
+| 1 (complete locally) | CPU, RAM, swap, filesystem and network collectors | Pytest covers units, baselines, counter resets and inaccessible sources. Real measurements are cross-checked on Linux without root, a server or AI |
+| 2 (next) | FastAPI health and metric routes | Loopback API validates responses, exposes OpenAPI and passes integration tests for successful and partial reads |
 | 3 | React dashboard | Real data, loading and offline states are visible. Type checks, production build and relevant Vitest tests pass |
 | 4 | Shared sampler and live charts | Multiple clients reuse samples. Reconnect and bounded history work. Record a 30-minute run against the [performance targets](PRD.md) |
 | 5 | Processes, Intel GPU, sensors and battery | Sorting works, disappearing processes are handled, sensors are discovered dynamically and unsupported readings are labeled |
@@ -35,5 +42,11 @@ Work through one approved stage at a time. Each stage requires a review of the d
 - Ran the README environment commands on Linux Mint. Verified Git 2.43.0, Python 3.12.3, uv 0.14.0, Node.js 24.24.0 and npm 11.21.3. The user-local toolchain requires the shell activation step.
 - Verified all 37 local links in 12 Markdown documents and checked the four module instruction paths. These were static checks of the files and their hierarchy.
 - Verified 19 excluded and 10 versioned example paths with Git. Checked loopback defaults, disabled AI and tracing, and an empty API key in the configuration example.
-- Confirmed GitHub identity through the CLI. Remote creation and publication require separate approval.
-- Runtime verification starts with the collectors in stage 1. Application tests and performance measurements are pending their respective implementations.
+- Confirmed GitHub identity through the CLI. Published the foundation to the private repository and merged PR #1 after approval.
+
+### Stage 1 — 2026-12-20
+
+- Installed the locked backend environment with Python 3.12.3 and psutil 7.2.2. The lockfile check, Ruff lint and formatting checks passed. Pytest passed all 27 cases.
+- Ran a separate unprivileged Linux check offline. Over approximately one second, aggregate CPU usage agreed with the independent tick calculation from `/proc/stat` within 0.5 percentage points. RAM and swap matched `/proc/meminfo` and root filesystem values matched `df -B1` in the check.
+- Compared both directions on two interfaces with bracketing reads of `/proc/net/dev`, including a nonzero loopback transfer. Verified that a missing filesystem path reports `unavailable`.
+- This check covers the current laptop and a short interval. The shared sampler, API, browser integration and 30-minute performance measurements belong to later stages.
