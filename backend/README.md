@@ -14,6 +14,30 @@ uv run --locked ruff format --check app tests
 uv run --locked pytest -q
 ```
 
+## Run the local API
+
+From `backend/`, start one FastAPI process with Uvicorn after the locked sync. Pydantic validates responses. HTTPX2 supports the test client.
+
+```bash
+uv run --offline --locked python -m app.api.main
+```
+
+Open `http://127.0.0.1:8000/api/v1/health` in a browser. Use these GET paths on the same origin. Stop the process with Ctrl+C.
+
+| Path | Response |
+| --- | --- |
+| `/api/v1/health` | Server liveness (`{"status":"ok"}`) independent of collector availability |
+| `/api/v1/metrics` | Object with `cpu`, `memory`, `disk` and `network` matching the individual responses |
+| `/api/v1/metrics/cpu` | Aggregate CPU sample with cumulative busy and idle seconds and usage percent |
+| `/api/v1/metrics/memory` | Independent `ram` and `swap` samples in bytes |
+| `/api/v1/metrics/disk` | Root filesystem sample in bytes |
+| `/api/v1/metrics/network` | Interface map under `value.interfaces` with byte counters and rates in bytes per second |
+| `/openapi.json` | Machine-readable schema available offline |
+
+Each source retains its UTC timestamp. Source failures return HTTP 200 with a null value and a source error. Other samples remain usable. Request metrics twice about a second apart to observe rates. Aggregate and individual requests share the previous CPU and network readings within one process. Restarting clears them.
+
+The launcher binds to `127.0.0.1:8000` with fixed defaults. Requests must use that host or `localhost:8000` and any Origin must match the HTTP host exactly. Invalid hosts or origins return 403. Query parameters return 400. Invalid responses return 500 with `internal_error`. Local processes can read the API without credentials.
+
 ## Read a live sample
 
 Run this example from `backend/` after setup. The caller waits between samples so each collector can be used independently of a scheduler.
@@ -53,4 +77,4 @@ CPU usage spans 0–100% across all logical CPUs combined. It divides the change
 
 Disk usage defaults to the filesystem containing `/`. Pass a path on another mount to inspect it. Reserved blocks can make total space larger than used plus user-available space. Live readings may differ slightly with timing. Compare the same interval and units when checking results.
 
-The [architecture](../docs/ARCHITECTURE.md) describes the planned API and ownership of data. Read [backend instructions](AGENTS.md) before introducing a new runtime dependency.
+The [architecture](../docs/ARCHITECTURE.md) describes the API and ownership of data. Read [backend instructions](AGENTS.md) before introducing a new runtime dependency.

@@ -28,3 +28,10 @@ The [delivery plan](PLAN.md) tracks implementation and verification. When a deci
 | D15 | Preserve raw counters and report `warming_up`, `counter_reset` or `invalid_interval` when a rate cannot be computed | A missing rate stays distinct from a measured zero. The next interval can use the current counters as its baseline |
 | D16 | Compute aggregate CPU usage from busy and total CPU time deltas across all logical CPUs. Count I/O wait as idle and guest time once | The result stays on a 0–100% scale for the whole machine. Per-core load requires separate readings |
 | D17 | Compute receive and transmit rates in bytes per second from raw per-interface counters and monotonic elapsed time | Wall-clock adjustments cannot distort rates. New or returning interfaces need a fresh baseline. Consumers can identify loopback traffic separately |
+
+## Stage 2 — Local API
+
+| ID | Choice and context | Trade-off and consequence |
+| --- | --- | --- |
+| D18 | Read on demand and share CPU and network baselines across routes within one application | Every request can advance the baseline. Stage 4 will introduce a common sampling cadence |
+| D19 | Return HTTP 200 for a valid measurement report with source errors and validate each reading separately | Clients inspect each source for availability. The health endpoint reports server liveness only |
