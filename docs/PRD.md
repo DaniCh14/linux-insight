@@ -1,0 +1,37 @@
+# Product requirements
+
+## User and purpose
+
+Linux Insight helps the owner of a Linux laptop answer three questions. What is consuming resources now? What changed over time? Which observations support a diagnosis?
+
+The initial target is one Linux Mint laptop and one local user. The interface defaults to English. Diagnostics default to Romanian and adapt to the language of the question. Source code and technical documentation use English.
+
+## Outcomes
+
+| ID | User outcome | Acceptance evidence |
+| --- | --- | --- |
+| R1 | See current CPU, RAM, swap, filesystem capacity and network activity offline | Measurements match local sources within documented sampling and rounding differences |
+| R2 | Find resource-heavy processes | A sortable process list shows CPU and memory with clear units and handles exiting processes |
+| R3 | Understand hardware state | Available GPU, temperature and battery readings identify their source. Missing readings show an explicit status |
+| R4 | Follow changes in real time | Live charts resume after reconnection, with gaps visible and memory bounded |
+| R5 | Review recent performance | Local aggregates survive restart and expire after a configurable period, initially seven days |
+| R6 | Notice sustained abnormal values | Configurable thresholds, duration and cooldown produce reproducible local alerts |
+| R7 | Investigate services and logs | Bounded, read-only queries show accessible events and report permission limits |
+| R8 | Ask a diagnostic question | The answer identifies measured evidence, hypotheses, gaps and next checks. The UI lists actual tool calls and outcomes |
+| R9 | Use the monitor independently of AI | Monitoring, history and alerts work offline, without credentials and during API failures |
+
+## Operating limits
+
+- Run as the current user. Collection lasts while the manually started backend is running. Closing a tab only ends that subscription.
+- Keep the dashboard and system API on loopback. Monitor a single machine. Remote control, privileged operations and automatic remediation are outside the initial scope.
+- Persist aggregate metrics locally. Keep raw logs, command lines and conversations out of the performance database.
+- Require explicit AI activation and a user question before external requests. Minimize outgoing data and exclude secrets and sensitive identifiers.
+- Treat missing hardware, unsupported counters and permission failures as normal operating conditions.
+
+## Performance targets
+
+Measure on the target laptop over 30 minutes with one dashboard open, default sampling and AI disabled. Record the environment, sampling intervals, average backend CPU as a percentage of one logical CPU, peak backend RSS and observed sample gaps.
+
+Initial targets are average backend CPU below 2% of one logical CPU, peak backend RSS below 150 MiB and a one-second cadence for core metrics. These are engineering targets pending measurement. Document deviations and their causes before adjusting them.
+
+See the [delivery plan](PLAN.md) for milestones and the [decision log](DECISIONS.md) for technical trade-offs.
