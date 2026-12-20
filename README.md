@@ -2,7 +2,7 @@
 
 Linux Insight is a local system monitor for a Linux laptop. The first release will show real measurements, processes and available sensors in a browser. Later releases will add local history, alerts, service and log inspection, and optional conversational diagnostics.
 
-**Stage 0 — project foundation.** This checkout contains development guidance, configuration examples and design documents. Application entry points and test suites start in later stages. See the [development plan](docs/PLAN.md) for scope and acceptance criteria.
+**Stage 1 — Linux collectors.** Read CPU usage, RAM, swap, filesystem capacity and per-interface network traffic from Python. The [backend guide](backend/README.md) includes a one-second sampling example and test commands. The [development plan](docs/PLAN.md) tracks the API, dashboard and later stages.
 
 ## Check the development environment
 
@@ -25,7 +25,7 @@ node --version
 npm --version
 ```
 
-The [configuration example](.env.example) describes planned defaults. It is safe to leave the API key blank. Future credentials belong in the backend environment only. The monitor must work offline.
+The [configuration example](.env.example) describes planned defaults. The collectors run offline and require only Python and psutil. Future credentials belong in the backend environment only.
 
 ## Navigate the project
 
