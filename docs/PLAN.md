@@ -1,6 +1,6 @@
 # Delivery plan
 
-Work through one approved stage at a time. Each stage requires a review of the diff, updated documentation, actual verification results and remaining limitations. A completed stage does not authorize implementation of the next one.
+Work through one approved stage at a time. Each stage requires a review of the diff, updated documentation, actual verification results(if the task is simpler you will use less tests) and remaining limitations. A completed stage does not authorize implementation of the next one.
 
 ## Current progress
 
