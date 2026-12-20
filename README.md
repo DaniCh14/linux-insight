@@ -2,7 +2,7 @@
 
 Linux Insight is a local system monitor for a Linux laptop. The first release will show real measurements, processes and available sensors in a browser. Later releases will add local history, alerts, service and log inspection, and optional conversational diagnostics.
 
-**Stage 1 — Linux collectors.** Read CPU usage, RAM, swap, filesystem capacity and per-interface network traffic from Python. The [backend guide](backend/README.md) includes a one-second sampling example and test commands. The [development plan](docs/PLAN.md) tracks the API, dashboard and later stages.
+**Stage 2 — Local API.** Read CPU usage, RAM, swap, filesystem capacity and per-interface network traffic over HTTP. After environment setup, follow the [backend guide](backend/README.md) to install dependencies and run `uv run --offline --locked python -m app.api.main` from `backend/`. The [development plan](docs/PLAN.md) tracks the dashboard and later stages.
 
 ## Check the development environment
 

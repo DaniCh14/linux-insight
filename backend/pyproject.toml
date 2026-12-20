@@ -2,10 +2,10 @@
 name = "linux-insight-backend"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["psutil>=7"]
+dependencies = ["fastapi>=0.115", "psutil>=7", "pydantic>=2.11", "uvicorn>=0.34"]
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.11"]
+dev = ["httpx2>=2.18", "pytest>=8", "ruff>=0.11"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -35,7 +35,9 @@ Add each directory when its first concrete file is needed. Collectors are indepe
 
 Stage 1 exposes Python functions in `backend/app/collectors/`. Each read returns a [timestamped sample](../backend/app/collectors/sample.py) with a value or a source error. Callers pass the previous CPU and network samples to compute the next percentages and rates. A missing baseline affects the derived fields while the current counters remain available. The [backend guide](../backend/README.md) documents the contract and a runnable example.
 
-One backend process owns the sampler. Start and stop it with the application's lifetime. Each source produces a timestamped measurement with explicit units and availability. Use elapsed monotonic time for rate calculations and UTC timestamps for display and storage.
+Stage 2 runs synchronous service methods in FastAPI's worker pool on demand. One service per app holds the latest CPU and network samples with separate locks for each read and update. The HTTP models preserve individual UTC timestamps and source errors and omit internal monotonic clock readings. Health checks bypass collection.
+
+Starting in stage 4, one backend process owns the sampler. Start and stop it with the application's lifetime. Each source produces a timestamped measurement with explicit units and availability. Use elapsed monotonic time for rate calculations and UTC timestamps for display and storage.
 
 | Data | Initial interval |
 | --- | --- |

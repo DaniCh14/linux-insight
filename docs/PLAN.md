@@ -1,25 +1,24 @@
 # Delivery plan
 
-Work through one approved stage at a time. Each stage requires a review of the diff, updated documentation, actual verification results and remaining limitations. A completed stage does not authorize implementation of the next one.
+Work through one approved stage at a time. Each stage requires a review of the diff, updated documentation, actual verification results (scale test coverage to task complexity) and remaining limitations. A completed stage does not authorize implementation of the next one.
 
 ## Current progress
 
 - **Stage 0 — merged into `main` in PR #1.** Established the Git workflow, development environment, product requirements, architecture and scoped Codex instructions.
-- **Stage 1 — complete locally on `feat/linux-collectors`.** Implemented and verified five independent reads for CPU, RAM, swap, filesystem capacity and per-interface traffic. The [backend guide](../backend/README.md) includes a runnable example. [Decisions D13–D17](DECISIONS.md) explain the measurement contract.
+- **Stage 1 — merged into `main` in PR #2.** Implemented and verified five independent reads for CPU, RAM, swap, filesystem capacity and per-interface traffic. The [backend guide](../backend/README.md) includes a runnable example. [Decisions D13–D17](DECISIONS.md) explain the measurement contract.
+- **Stage 2 — implemented and verified on a feature branch.** The [backend guide](../backend/README.md) documents the offline FastAPI server, response contract and local access limits.
 
 ## Next steps
 
-1. After publication approval, push `feat/linux-collectors` and open a pull request with the verification results below. Review the changes and obtain approval before merging into `main`.
-2. Once stage 2 is approved, expose the collectors through a loopback-only FastAPI application. Implement `GET /api/v1/health`, `GET /api/v1/metrics` and individual routes for `cpu`, `memory`, `disk` and `network` under `/api/v1/metrics/`.
-3. Validate the response schemas and OpenAPI document. Test first reads, valid zero values, subsequent rates and partial failures. A denied source must leave other measurements available with their original timestamps and units.
+After review and approval of stage 3, connect a React dashboard to the local API. Include loading and offline states and verify type checks, production build and relevant Vitest tests.
 
 ## MVP 1 — Local system monitor
 
 | Stage | Deliverable | Acceptance criteria |
 | --- | --- | --- |
-| 1 (complete locally) | CPU, RAM, swap, filesystem and network collectors | Pytest covers units, baselines, counter resets and inaccessible sources. Real measurements are cross-checked on Linux without root, a server or AI |
-| 2 (next) | FastAPI health and metric routes | Loopback API validates responses, exposes OpenAPI and passes integration tests for successful and partial reads |
-| 3 | React dashboard | Real data, loading and offline states are visible. Type checks, production build and relevant Vitest tests pass |
+| 1 (merged) | CPU, RAM, swap, filesystem and network collectors | Pytest covers units, baselines, counter resets and inaccessible sources. Real measurements are cross-checked on Linux without root, a server or AI |
+| 2 (verified) | FastAPI health and metric routes | Loopback API validates responses, exposes OpenAPI and passes integration tests for successful and partial reads |
+| 3 (next) | React dashboard | Real data, loading and offline states are visible. Type checks, production build and relevant Vitest tests pass |
 | 4 | Shared sampler and live charts | Multiple clients reuse samples. Reconnect and bounded history work. Record a 30-minute run against the [performance targets](PRD.md) |
 | 5 | Processes, Intel GPU, sensors and battery | Sorting works, disappearing processes are handled, sensors are discovered dynamically and unsupported readings are labeled |
 
@@ -50,3 +49,9 @@ Work through one approved stage at a time. Each stage requires a review of the d
 - Ran a separate unprivileged Linux check offline. Over approximately one second, aggregate CPU usage agreed with the independent tick calculation from `/proc/stat` within 0.5 percentage points. RAM and swap matched `/proc/meminfo` and root filesystem values matched `df -B1` in the check.
 - Compared both directions on two interfaces with bracketing reads of `/proc/net/dev`, including a nonzero loopback transfer. Verified that a missing filesystem path reports `unavailable`.
 - This check covers the current laptop and a short interval. The shared sampler, API, browser integration and 30-minute performance measurements belong to later stages.
+
+### Stage 2 — 2026-12-20
+
+- Verified the locked Python 3.12 environment, Ruff lint and formatting. All 37 Pytest cases passed, including 10 API cases covering OpenAPI references, first reads, zero and subsequent rates, partial access denial, timestamps, invalid responses and request restrictions.
+- Started the loopback server without AI, exercised all six routes and OpenAPI on Linux, checked CPU and network rates after warm-up, confirmed host and origin rejection and observed clean shutdown.
+- Sampling is request-driven. Concurrent clients influence the interval between readings. Browser integration, scheduled sampling and the 30-minute performance run remain for later stages.
