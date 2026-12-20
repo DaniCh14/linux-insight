@@ -9,6 +9,13 @@ Linux Insight is a local Linux laptop monitor with optional AI diagnostics. Comm
 3. Read the relevant documents below. Prefer existing patterns. Introduce modules, dependencies and automation only for concrete needs.
 4. Work in small, verifiable increments. Explain important decisions and their trade-offs to the owner.
 
+## Use tokens efficiently
+
+- Read applicable instructions in full. Focus other reading on relevant sections and reuse unchanged context. Revisit code when it changes or a question remains.
+- Prefer concise command output. Expand details around failures or uncertainties without hiding errors or exit status.
+- Scale tests to the complexity and risk of the change. Always cover applicable acceptance criteria and required checks.
+- Keep progress updates and delivery reports brief. Summarize decisions, results and limitations without repeating logs or diffs.
+
 ## Documentation ownership
 
 | Document | Consult when | Update when |
