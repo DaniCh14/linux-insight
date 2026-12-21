@@ -37,6 +37,8 @@ Stage 1 exposes Python functions in `backend/app/collectors/`. Each read returns
 
 Stage 2 runs synchronous service methods in FastAPI's worker pool on demand. One service per app holds the latest CPU and network samples with separate locks for each read and update. The HTTP models preserve individual UTC timestamps and source errors and omit internal monotonic clock readings. Health checks bypass collection.
 
+Stage 3 uses a single React hook to request the aggregate metrics route on mount and manual refresh. Vite development and preview servers bind to IPv4 loopback and proxy only that path to the API. The client validates the response, keeps the latest snapshot in memory and requests one additional reading after a second if rates need a baseline. Each request times out after five seconds. Failed refreshes leave the previous snapshot visible as stale.
+
 Starting in stage 4, one backend process owns the sampler. Start and stop it with the application's lifetime. Each source produces a timestamped measurement with explicit units and availability. Use elapsed monotonic time for rate calculations and UTC timestamps for display and storage.
 
 | Data | Initial interval |

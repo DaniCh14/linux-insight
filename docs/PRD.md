@@ -11,14 +11,26 @@ The initial target is one Linux Mint laptop and one local user. The interface de
 | ID | User outcome | Acceptance evidence |
 | --- | --- | --- |
 | R1 | See current CPU, RAM, swap, filesystem capacity and network activity offline | Measurements match local sources within documented sampling and rounding differences |
-| R2 | Find resource-heavy processes | A sortable process list shows CPU and memory with clear units and handles exiting processes |
-| R3 | Understand hardware state | Available GPU, temperature and battery readings identify their source. Missing readings show an explicit status |
+| R2 | Find and stop resource-heavy processes | A sortable process list shows CPU and memory with clear units and handles exiting processes |
+| R3 | Understand hardware state | GPU, video memory, temperature and battery readings identify their source. Missing readings show an explicit status |
 | R4 | Follow changes in real time | Live charts resume after reconnection, with gaps visible and memory bounded |
 | R5 | Review recent performance | Local aggregates survive restart and expire after a configurable period, initially seven days |
 | R6 | Notice sustained abnormal values | Configurable thresholds, duration and cooldown produce reproducible local alerts |
 | R7 | Investigate services and logs | Bounded, read-only queries show accessible events and report permission limits |
 | R8 | Ask a diagnostic question | The answer identifies measured evidence, hypotheses, gaps and next checks. The UI lists actual tool calls and outcomes |
 | R9 | Use the monitor independently of AI | Monitoring, history and alerts work offline, without credentials and during API failures |
+
+## End task (R2, stage 5)
+
+- Let the local user select one of their own processes and choose **End task**. Show the process name and PID, warn about unsaved work and allow cancellation before sending a termination request.
+- If the same process remains active, offer **Force stop** with a separate confirmation. Never escalate automatically or request elevated privileges.
+- Authorize the action in the backend and bind it to the selected process instance. Reject other users’ processes, stale selections and reused PIDs. Report exit, pending termination and permission failures distinctly.
+- Keep this action unavailable to AI tools and automation. Verify cancellation, denial, process exit, PID reuse and forced termination with synthetic fixtures.
+
+## Hardware measurements (R3, stage 5)
+
+- Show dedicated video memory (VRAM) usage and total capacity when reported. Label GPU use of shared system RAM separately. Never substitute total system RAM for VRAM capacity.
+- Show battery health separately from current charge. Estimate retained capacity as 100 × full-charge capacity / design capacity using values from the same battery in matching units. Show the estimate as unavailable if either reading is missing, the units are incompatible or the design capacity is zero.
 
 ## Operating limits
 
