@@ -7,10 +7,11 @@ Work through one approved stage at a time. Use one branch per stage, starting fr
 - **Stage 0 — merged into `main` in PR #1.** Established the Git workflow, development environment, product requirements, architecture and scoped Codex instructions.
 - **Stage 1 — merged into `main` in PR #2.** Implemented and verified five independent reads for CPU, RAM, swap, filesystem capacity and per-interface traffic. The [backend guide](../backend/README.md) includes a runnable example. [Decisions D13–D17](DECISIONS.md) explain the measurement contract.
 - **Stage 2 — merged into `main` in PR #3.** The [backend guide](../backend/README.md) documents the offline FastAPI server, response contract and local access limits.
+- **Stage 3 — implemented locally, pending review.** The [frontend guide](../frontend/README.md) covers the React dashboard, manual refresh and recovery.
 
 ## Next steps
 
-After review and approval of stage 3, connect a React dashboard to the local API. Include loading and offline states and verify type checks, production build and relevant Vitest tests.
+Review stage 3 before publication. Stage 4 requires separate approval and covers the shared sampler, live charts and performance measurements.
 
 ## MVP 1 — Local system monitor
 
@@ -18,8 +19,8 @@ After review and approval of stage 3, connect a React dashboard to the local API
 | --- | --- | --- |
 | 1 (merged) | CPU, RAM, swap, filesystem and network collectors | Pytest covers units, baselines, counter resets and inaccessible sources. Real measurements are cross-checked on Linux without root, a server or AI |
 | 2 (merged) | FastAPI health and metric routes | Loopback API validates responses, exposes OpenAPI and passes integration tests for successful and partial reads |
-| 3 (next) | React dashboard | Real data, loading and offline states are visible. Type checks, production build and relevant Vitest tests pass |
-| 4 | Shared sampler and live charts | Multiple clients reuse samples. Reconnect and bounded history work. Record a 30-minute run against the [performance targets](PRD.md) |
+| 3 (local) | React dashboard | Real data, loading and offline states are visible. Type checks, production build and relevant Vitest tests pass |
+| 4 (next) | Shared sampler and live charts | Multiple clients reuse samples. Reconnect and bounded history work. Record a 30-minute run against the [performance targets](PRD.md) |
 | 5 | Processes, Intel GPU, sensors and battery | Sorting works, disappearing processes are handled, sensors are discovered dynamically and unsupported readings are labeled |
 
 ## MVP 2 — Diagnostics
@@ -55,3 +56,9 @@ After review and approval of stage 3, connect a React dashboard to the local API
 - Verified the locked Python 3.12 environment, Ruff lint and formatting. All 37 Pytest cases passed, including 10 API cases covering OpenAPI references, first reads, zero and subsequent rates, partial access denial, timestamps, invalid responses and request restrictions.
 - Started the loopback server without AI, exercised all six routes and OpenAPI on Linux, checked CPU and network rates after warm-up, confirmed host and origin rejection and observed clean shutdown.
 - Sampling is request-driven. Concurrent clients influence the interval between readings. Browser integration, scheduled sampling and the 30-minute performance run remain for later stages.
+
+### Stage 3 — 2026-12-21
+
+- Verified Node.js 24 and npm 11. Reinstalled from the lockfile offline with lifecycle scripts disabled. ESLint, strict TypeScript and the production build passed. All five synthetic Vitest cases passed, covering loading, units, partial failures, rate warm-up, stale data, recovery and cancellation.
+- Checked Firefox headless against the local API in development and production preview. Verified the four cards, network rows and timestamps, checked for horizontal overflow at 360 px and stopped the API to verify both stale and empty disconnected states.
+- Refresh is manual after initial rate warm-up. Multiple clients still affect rate intervals. Continuous updates, charts and the 30-minute performance check remain in stage 4. Other browsers were not tested.

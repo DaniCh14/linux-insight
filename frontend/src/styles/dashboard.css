@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+body {
+  background: #10151e;
+  color: #f1f5fb;
+  font-variant-numeric: tabular-nums;
+}
+.wrap { width: min(1120px, 91%); margin-inline: auto; }
+header { border-bottom: 1px solid #303946; padding-block: 20px; }
+header svg, .fresh { color: #60e2bb; }
+main { padding-block: clamp(24px, 5vw, 64px); }
+p, time, header span { color: #afbdd0; font-size: 0.875rem; }
+[role=status] { margin-top: 8px; }
+.stale { color: #ffce81; }
+.offline { color: #ffa9a9; }
+button, h2 { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+button {
+  background: #60e2bb;
+  color: #0c2627;
+  padding: 10px 18px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+button:hover { background: #95f2d6; }
+button:disabled { opacity: .7; cursor: wait; }
+button:focus-visible { outline: 3px solid white; outline-offset: 4px; }
+section {
+  --accent: #60e2bb;
+  background: #19212e;
+  border: 1px solid #303c4d;
+  border-radius: 16px;
+  min-width: 0;
+}
+.card { padding: 22px; }
+.card:nth-child(2) { --accent: #89baff; }
+.card:nth-child(3) { --accent: #c1a8ff; }
+.card:nth-child(4) { --accent: #ffbc80; }
+h2 svg { color: var(--accent); width: 21px; }
+.reading { margin: 18px 0 12px; font-size: 2.5rem; font-weight: 600; letter-spacing: -.04em; }
+small { font-size: 1.4rem; margin-left: 4px; }
+.track { background: #354155; border-radius: 6px; overflow: hidden; }
+.track div { height: 6px; background: var(--accent); }
+.card p { margin: 14px 0 6px; }
+time { font: 0.75rem ui-monospace, monospace; }
+.traffic { margin-top: 24px; }
+table { width: 100%; table-layout: fixed; text-align: right; overflow-wrap: anywhere; }
+th, td { padding: 16px clamp(6px, 2vw, 24px); border-top: 1px solid #303c4d; }
+th:first-child { text-align: left; }
+thead { background: #151d29; color: #c6d0df; font-size: .875rem; }
+th svg { display: inline; width: 16px; margin-right: 4px; color: #89baff; }
+th:last-child svg { color: #c1a8ff; }
+@media (max-width: 520px) {
+  table, thead { font-size: .8rem; }
+}
