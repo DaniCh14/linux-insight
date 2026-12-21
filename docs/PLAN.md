@@ -23,6 +23,8 @@ Review stage 3 before publication. Stage 4 requires separate approval and covers
 | 4 (next) | Shared sampler and live charts | Multiple clients reuse samples. Reconnect and bounded history work. Record a 30-minute run against the [performance targets](PRD.md) |
 | 5 | Processes, Intel GPU and video memory (VRAM), sensors, battery and battery health | Process sorting handles disappearing processes. Sensors are discovered dynamically. GPU memory distinguishes dedicated VRAM from shared RAM. Battery health is separate from charge level. Unsupported readings are labeled. See [R3](PRD.md) for measurement criteria |
 
+**Before starting stage 5**, review the planned features with the user and ask whether they want to add anything else. Wait for their reply and approval of the final scope before implementation.
+
 ## MVP 2 — Diagnostics
 
 | Stage | Deliverable | Acceptance criteria |
