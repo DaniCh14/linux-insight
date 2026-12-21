@@ -1,6 +1,6 @@
 # Delivery plan
 
-Work through one approved stage at a time. Each stage requires a review of the diff, updated documentation, actual verification results (scale test coverage to task complexity) and remaining limitations. A completed stage does not authorize implementation of the next one.
+Work through one approved stage at a time. Use one branch per stage, starting from an up-to-date `main`. Keep implementation, tests, fixes and documentation together on that branch. Review the diff, scale testing to task complexity and record results and remaining limitations. A completed stage does not authorize implementation of the next one.
 
 ## Current progress
 

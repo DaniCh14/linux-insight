@@ -38,4 +38,4 @@ The [configuration example](.env.example) describes planned defaults. The collec
 | Browser dashboard | [Frontend guide](frontend/README.md) |
 | Codex workflow, checks and documentation rules | [Project instructions](AGENTS.md) |
 
-Use a short-lived branch for each approved change. Check the diff, run applicable checks and record actual results before requesting publication. Keep private measurements, logs and credentials out of Git.
+Use one branch per approved stage and separate changes into atomic commits. Check the diff, run applicable checks and record actual results before requesting publication. Keep private measurements, logs and credentials out of Git.
