@@ -35,3 +35,4 @@ The [delivery plan](PLAN.md) tracks implementation and verification. When a deci
 | --- | --- | --- |
 | D18 | Read on demand and share CPU and network baselines across routes within one application | Every request can advance the baseline. Stage 4 will introduce a common sampling cadence |
 | D19 | Return HTTP 200 for a valid measurement report with source errors and validate each reading separately | Clients inspect each source for availability. The health endpoint reports server liveness only |
+| D20 | Refine D11 by using one branch per approved stage, starting from an up-to-date `main` | Keep related work together and use atomic Conventional Commits for individual changes. Publication and merge still require explicit approval |

@@ -1,12 +1,12 @@
 # Delivery plan
 
-Work through one approved stage at a time. Each stage requires a review of the diff, updated documentation, actual verification results (scale test coverage to task complexity) and remaining limitations. A completed stage does not authorize implementation of the next one.
+Work through one approved stage at a time. Use one branch per stage, starting from an up-to-date `main`. Keep implementation, tests, fixes and documentation together on that branch. Review the diff, scale testing to task complexity and record results and remaining limitations. A completed stage does not authorize implementation of the next one.
 
 ## Current progress
 
 - **Stage 0 — merged into `main` in PR #1.** Established the Git workflow, development environment, product requirements, architecture and scoped Codex instructions.
 - **Stage 1 — merged into `main` in PR #2.** Implemented and verified five independent reads for CPU, RAM, swap, filesystem capacity and per-interface traffic. The [backend guide](../backend/README.md) includes a runnable example. [Decisions D13–D17](DECISIONS.md) explain the measurement contract.
-- **Stage 2 — implemented and verified on a feature branch.** The [backend guide](../backend/README.md) documents the offline FastAPI server, response contract and local access limits.
+- **Stage 2 — merged into `main` in PR #3.** The [backend guide](../backend/README.md) documents the offline FastAPI server, response contract and local access limits.
 
 ## Next steps
 
@@ -17,7 +17,7 @@ After review and approval of stage 3, connect a React dashboard to the local API
 | Stage | Deliverable | Acceptance criteria |
 | --- | --- | --- |
 | 1 (merged) | CPU, RAM, swap, filesystem and network collectors | Pytest covers units, baselines, counter resets and inaccessible sources. Real measurements are cross-checked on Linux without root, a server or AI |
-| 2 (verified) | FastAPI health and metric routes | Loopback API validates responses, exposes OpenAPI and passes integration tests for successful and partial reads |
+| 2 (merged) | FastAPI health and metric routes | Loopback API validates responses, exposes OpenAPI and passes integration tests for successful and partial reads |
 | 3 (next) | React dashboard | Real data, loading and offline states are visible. Type checks, production build and relevant Vitest tests pass |
 | 4 | Shared sampler and live charts | Multiple clients reuse samples. Reconnect and bounded history work. Record a 30-minute run against the [performance targets](PRD.md) |
 | 5 | Processes, Intel GPU, sensors and battery | Sorting works, disappearing processes are handled, sensors are discovered dynamically and unsupported readings are labeled |
