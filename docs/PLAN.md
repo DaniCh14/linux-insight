@@ -7,11 +7,11 @@ Work through one approved stage at a time. Use one branch per stage, starting fr
 - **Stage 0 — merged into `main` in PR #1.** Established the Git workflow, development environment, product requirements, architecture and scoped Codex instructions.
 - **Stage 1 — merged into `main` in PR #2.** Implemented and verified five independent reads for CPU, RAM, swap, filesystem capacity and per-interface traffic. The [backend guide](../backend/README.md) includes a runnable example. [Decisions D13–D17](DECISIONS.md) explain the measurement contract.
 - **Stage 2 — merged into `main` in PR #3.** The [backend guide](../backend/README.md) documents the offline FastAPI server, response contract and local access limits.
-- **Stage 3 — implemented locally, pending review.** The [frontend guide](../frontend/README.md) covers the React dashboard, manual refresh and recovery.
+- **Stage 3 — delivered in PR #5.** The [frontend guide](../frontend/README.md) covers the React dashboard, manual refresh and recovery.
 
 ## Next steps
 
-Review stage 3 before publication. Stage 4 requires separate approval and covers the shared sampler, live charts and performance measurements.
+Stage 4 requires separate approval and covers the shared sampler, live charts and performance measurements.
 
 ## MVP 1 — Local system monitor
 
@@ -19,7 +19,7 @@ Review stage 3 before publication. Stage 4 requires separate approval and covers
 | --- | --- | --- |
 | 1 (merged) | CPU, RAM, swap, filesystem and network collectors | Pytest covers units, baselines, counter resets and inaccessible sources. Real measurements are cross-checked on Linux without root, a server or AI |
 | 2 (merged) | FastAPI health and metric routes | Loopback API validates responses, exposes OpenAPI and passes integration tests for successful and partial reads |
-| 3 (local) | React dashboard | Real data, loading and offline states are visible. Type checks, production build and relevant Vitest tests pass |
+| 3 (PR #5) | React dashboard | Real data, loading and offline states are visible. Type checks, production build and relevant Vitest tests pass |
 | 4 (next) | Shared sampler and live charts | Multiple clients reuse samples. Reconnect and bounded history work. Record a 30-minute run against the [performance targets](PRD.md) |
 | 5 | Processes and End task, Intel GPU and video memory (VRAM), sensors, battery and battery health | Process sorting handles disappearing processes. End task meets the confirmation and process identity checks in [R2](PRD.md). Sensors are discovered dynamically. GPU memory distinguishes dedicated VRAM from shared RAM. Battery health is separate from charge level. Unsupported readings are labeled. See [R3](PRD.md) for measurement criteria |
 
