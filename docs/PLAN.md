@@ -21,7 +21,7 @@ Review stage 3 before publication. Stage 4 requires separate approval and covers
 | 2 (merged) | FastAPI health and metric routes | Loopback API validates responses, exposes OpenAPI and passes integration tests for successful and partial reads |
 | 3 (local) | React dashboard | Real data, loading and offline states are visible. Type checks, production build and relevant Vitest tests pass |
 | 4 (next) | Shared sampler and live charts | Multiple clients reuse samples. Reconnect and bounded history work. Record a 30-minute run against the [performance targets](PRD.md) |
-| 5 | Processes, Intel GPU, sensors and battery | Sorting works, disappearing processes are handled, sensors are discovered dynamically and unsupported readings are labeled |
+| 5 | Processes, Intel GPU and video memory (VRAM), sensors, battery and battery health | Process sorting handles disappearing processes. Sensors are discovered dynamically. GPU memory distinguishes dedicated VRAM from shared RAM. Battery health is separate from charge level. Unsupported readings are labeled. See [R3](PRD.md) for measurement criteria |
 
 ## MVP 2 — Diagnostics
 
