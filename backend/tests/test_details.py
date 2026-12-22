@@ -92,9 +92,12 @@ def test_control(monkeypatch):
             getuid=lambda: 500,
             getpid=lambda: 999,
             sysconf=processes.os.sysconf,
+            listdir=processes.os.listdir,
         ),
     )
-    monkeypatch.setattr(processes, "owner_uid", lambda path: 500)
+    monkeypatch.setattr(
+        processes, "process_stat", lambda stat: (500, processes.identity(path))
+    )
     sender = Mock()
     monkeypatch.setattr(
         actions,
@@ -205,3 +208,30 @@ def test_vulkan_heap(monkeypatch):
     assert vulkan.collect_heap().value == 123456
     with pytest.raises(OSError):
         vulkan.intel_heap(sample + sample)
+
+
+def test_process_instance_rates(monkeypatch):
+    path = hw.PROC / "123"
+
+    def stat(start, ticks):
+        parts = ["0"] * 22
+        parts[0] = "S"
+        parts[11] = str(ticks)
+        parts[19] = str(start)
+        parts[21] = "2"
+        write(path / "stat", "123 (test ) name) " + " ".join(parts))
+
+    monkeypatch.setattr(processes, "monotonic", Mock(side_effect=[1, 3, 4, 5]))
+    ticks = processes.os.sysconf("SC_CLK_TCK")
+    stat(77, 0)
+    first = processes.collect_processes()
+    stat(77, 3 * ticks)
+    second = processes.collect_processes(first)
+    row = second.value["rows"][0]
+    assert row["name"] == "test ) name"
+    assert row["cpu_percent"] == 150
+    assert row["rss_bytes"] == 2 * processes.os.sysconf("SC_PAGE_SIZE")
+    stat(78, 5 * ticks)
+    assert processes.collect_processes(second).value["rows"][0]["cpu_percent"] is None
+    (path / "stat").unlink()
+    assert processes.collect_processes(second).value["rows"] == []

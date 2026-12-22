@@ -106,13 +106,15 @@ class MetricsService:
                 sources[key] = source
             else:
                 retained[key] = getattr(self.latest, key)
-        results = dict(
-            zip(
-                sources,
-                await asyncio.gather(*(s.sample() for s in sources.values())),
-                strict=True,
-            )
-        )
+        # Short procfs reads contend heavily when many threads enter Python
+        # together. Give each a small head start, overlapping slow workers.
+        tasks = {}
+        async with asyncio.TaskGroup() as group:
+            for name, source in sources.items():
+                task = group.create_task(source.sample())
+                tasks[name] = task
+                await asyncio.wait([task], timeout=0.008)
+        results = {name: task.result() for name, task in tasks.items()}
         memory = {"ram": results.pop("ram"), "swap": results.pop("swap")}
         self.latest = Metrics(
             vulkan_heap_bytes=self.heap, memory=memory, **results, **retained

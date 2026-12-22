@@ -195,6 +195,8 @@ def test_shared_updates_and_shutdown(client, service):
         assert updated == second.receive_json() == client.get(METRICS).json()
         assert updated["cpu"] != initial["cpu"]
         assert updated["disk"] == initial["disk"]
+        for key in ("gpu", "batteries", "sensors", "processes", "modules"):
+            assert updated[key] == initial[key]
         assert updated["network"] == client.get(METRICS + "/network").json()
     assert service.clients == 0
 

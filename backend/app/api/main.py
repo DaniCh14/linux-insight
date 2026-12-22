@@ -190,4 +190,5 @@ if __name__ == "__main__":
         ws="websockets-sansio",
         ws_max_size=1024,
         ws_max_queue=1,
+        ws_per_message_deflate=False,
     )

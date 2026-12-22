@@ -93,7 +93,13 @@ def collect_sensors():
 
 def collect_cores(previous=None):
     def read():
-        baseline = previous.value["times"] if previous and previous.value else {}
+        old = previous.value if previous else None
+        baseline = old["times"] if old else {}
+        policies = (
+            {core["name"]: core["policy_cpus"] for core in old["cores"]} if old else {}
+        )
+        now = monotonic()
+        refresh = not old or now >= old["refresh"]
         times = {}
         cores = []
         for line in (text(PROC / "stat") or "").splitlines():
@@ -119,12 +125,17 @@ def collect_cores(previous=None):
                     "name": name,
                     "usage_percent": percent,
                     "frequency_mhz": freq / 1000 if freq is not None else None,
-                    "policy_cpus": text(policy / "related_cpus"),
+                    "policy_cpus": text(policy / "related_cpus")
+                    if refresh or name not in policies
+                    else policies[name],
                 }
             )
         uptime = (text(PROC / "uptime") or "").split()
         return {
-            "model": fields(PROC / "cpuinfo").get("model name"),
+            "refresh": now + 30 if refresh else old["refresh"],
+            "model": fields(PROC / "cpuinfo").get("model name")
+            if refresh
+            else old["model"],
             "uptime_seconds": float(uptime[0]) if uptime else None,
             "cores": cores,
             "times": times,
