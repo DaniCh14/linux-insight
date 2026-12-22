@@ -3,11 +3,11 @@ import { Resources, Traffic } from '../components/Metrics'
 import { useMetrics } from '../hooks/useMetrics'
 
 export function Dashboard() {
-  const { data, state, refresh } = useMetrics()
+  const { data, history, state, refresh } = useMetrics()
   const status = {
     loading: data ? 'Refreshing measurements…' : 'Loading measurements…',
-    fresh: 'Snapshot ready',
-    stale: 'Stale snapshot · Refresh for current readings',
+    fresh: 'Live · Updated every second',
+    stale: 'Stale data · Reconnecting…',
     offline: data ? 'Disconnected · Showing stale data' : 'Disconnected · Local API unavailable',
   }
   return <>
@@ -27,8 +27,8 @@ export function Dashboard() {
           <RefreshCw size={17} aria-hidden />{state === 'offline' ? 'Retry' : 'Refresh'}
         </button>
       </div>
-      {state === 'offline' && <p className="mb-5">Check that the local API is running on 127.0.0.1:8000, then retry.</p>}
-      {data && <><Resources data={data} /><Traffic sample={data.network} /></>}
+      {state === 'offline' && <p className="mb-5">Check that the local API is running on 127.0.0.1:8000. Retrying automatically.</p>}
+      {data && <><Resources data={data} history={history} /><Traffic sample={data.network} /></>}
     </main>
   </>
 }

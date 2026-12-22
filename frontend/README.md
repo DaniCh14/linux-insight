@@ -1,6 +1,6 @@
 # Linux Insight frontend
 
-The English dashboard displays a local snapshot of CPU, RAM, swap, root filesystem usage and per-interface traffic. Monitoring needs no external services or AI credentials.
+The English dashboard streams local measurements of CPU, RAM, swap, root filesystem usage and per-interface traffic. Monitoring needs no external services or AI credentials.
 
 ## Run locally
 
@@ -14,7 +14,9 @@ npm run dev
 
 Open [the dashboard](http://127.0.0.1:5173/). Installation requires registry access or a populated npm cache. Once installed, both servers can run offline. Stop each with Ctrl+C.
 
-Select **Refresh** to request a snapshot. When CPU or network rates are warming up, the dashboard requests one more snapshot after a second. It labels a snapshot stale after 30 seconds. On failure it retains any previous readings with a warning. Start the API and select **Retry** to recover.
+The dashboard opens one WebSocket directly to the loopback API. CPU, RAM, swap and network update every second. The disk card retains its last reading for 30 seconds. The four usage charts show up to 60 entries in arrival order, including gaps. A missing value breaks its line. A connection interruption, a backward clock change or an interval over 1.5 seconds inserts a gap. Reloading clears history.
+
+After five seconds without updates, the dashboard marks the data stale and reconnects. A failed connection leaves the previous readings visible. Retries start after one second and double up to 30 seconds. Select **Refresh** or **Retry** to reconnect immediately.
 
 Each timestamp uses UTC. Hover over it for the full timestamp. Memory usage is total minus available. Root disk usage comes directly from the API because reserved blocks affect available space. Sizes use binary units. Receive and send rates include loopback as a separate row.
 
@@ -30,16 +32,16 @@ npm run build
 npm run preview
 ```
 
-Open [the production preview](http://127.0.0.1:4173/) with the backend running. Check the four resource cards and network table. Stop the API, select **Refresh** and verify the stale warning. Reload to check the empty disconnected state. Restart the API and retry.
+Open [the production preview](http://127.0.0.1:4173/) with the backend running. Check the four charts, timestamps and network table. Stop the API and verify the disconnected warning with stale readings. Restart the API and check automatic recovery with a break in the charts. Stop the API again and reload to check the empty disconnected state.
 
 ## Source layout
 
 | Path under `src/` | Responsibility |
 | --- | --- |
-| `api/` | HTTP requests and timeout |
+| `api/` | WebSocket subscription and validation |
 | `types/` | Response validation and inferred TypeScript types |
-| `hooks/` | Snapshot lifecycle and cleanup |
-| `components/` | Resource cards, units, timestamps and network table |
+| `hooks/` | Bounded history, retries and cleanup |
+| `components/` | Resource cards, charts, units, timestamps and network table |
 | `pages/` | Dashboard and synthetic Vitest cases |
 | `styles/` | Tailwind CSS and shared styles |
 
