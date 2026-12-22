@@ -44,24 +44,49 @@ def accounting(rows):
     for client, row in rows.items():
         for key, value in row.items():
             parts = value.split()
+            if parts == ["0"]:
+                parts.append("ns" if key.startswith("drm-engine-") else "B")
             if len(parts) != 2 or not parts[0].isdigit():
                 continue
             amount = int(parts[0])
             if key.startswith("drm-engine-") and parts[1] == "ns":
                 engines[client, key] = amount
-            for region in ("system", "local", "vram"):
-                if (
-                    key.startswith(("drm-memory-" + region, "drm-total-" + region))
-                    and parts[1] == "KiB"
-                ):
-                    # Prefer the modern name if the driver also exports its alias.
+            factor = {"B": 1, "KiB": 1024, "MiB": 1024**2, "GiB": 1024**3}.get(parts[1])
+            if not factor:
+                continue
+            if key.startswith("drm-resident-system"):
+                memory["resident"] += amount * factor
+            for region, group in (
+                ("system", "shared"),
+                ("stolen-system", "reserved"),
+                ("local", "vram"),
+                ("vram", "vram"),
+            ):
+                if key.startswith(("drm-memory-" + region, "drm-total-" + region)):
                     if (
                         key.startswith("drm-memory-")
                         and key.replace("memory", "total") in row
                     ):
                         continue
-                    memory["shared" if region == "system" else "vram"] += amount * 1024
+                    memory[group] += amount * factor
     return engines, memory
+
+
+def reserved_capacity():
+    # An unprivileged kernel can redact both addresses to zero.
+    total = 0
+    for line in (hw.text(hw.PROC / "iomem") or "").splitlines():
+        limits, _, label = line.partition(":")
+        if label.strip() != "Graphics Stolen Memory":
+            continue
+        try:
+            start, end = (int(v, 16) for v in limits.split("-"))
+        except ValueError:
+            return None
+        if end <= start:
+            return None
+        total += end - start + 1
+    return total or None
 
 
 def collect_gpu(previous=None):
@@ -108,6 +133,11 @@ def collect_gpu(previous=None):
                 "usage_percent": usage,
                 "source": source,
                 "shared_bytes": memory.get("shared"),
+                "resident_bytes": memory.get("resident"),
+                "reserved_used_bytes": memory.get("reserved"),
+                "reserved_total_bytes": reserved_capacity()
+                if len(cards) == 1 and "reserved" in memory
+                else None,
                 "vram_used_bytes": vram if vram is not None else memory.get("vram"),
                 "vram_total_bytes": hw.number(device / "mem_info_vram_total"),
                 "engines": engines,

@@ -162,3 +162,24 @@ def test_modules_and_wireless(monkeypatch):
     (hw.SYS / "class/net/test5/wireless").mkdir(parents=True)
     monkeypatch.setattr(hw, "wireless_rate", lambda name: 72000000)
     assert hw.link("test5", {}) == (None, 72000000)
+
+
+def test_integrated_gpu_memory():
+    _, memory = gpu.accounting(
+        {
+            "client": {
+                "drm-total-stolen-system0": "0",
+                "drm-total-system0": "3 MiB",
+                "drm-resident-system0": "512 KiB",
+                "drm-total-local0": "2 KiB",
+            }
+        }
+    )
+    assert memory.get("reserved") == 0
+    assert memory["shared"] == 3 * 1024**2
+    assert memory["resident"] == 512 * 1024
+    assert memory["vram"] == 2048
+    write(hw.PROC / "iomem", "00000000-00000000 : Graphics Stolen Memory")
+    assert gpu.reserved_capacity() is None
+    write(hw.PROC / "iomem", "1000-1fff : Graphics Stolen Memory")
+    assert gpu.reserved_capacity() == 4096

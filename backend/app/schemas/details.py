@@ -46,6 +46,9 @@ class GPU(Response):
     source: str
     usage_percent: Rate | None
     shared_bytes: Bytes | None
+    resident_bytes: Bytes | None
+    reserved_used_bytes: Bytes | None
+    reserved_total_bytes: Bytes | None
     vram_used_bytes: Bytes | None
     vram_total_bytes: Bytes | None
 
