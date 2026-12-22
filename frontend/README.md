@@ -14,11 +14,18 @@ npm run dev
 
 Open [the dashboard](http://127.0.0.1:5173/). Installation requires registry access or a populated npm cache. Once installed, both servers can run offline. Stop each with Ctrl+C.
 
-The dashboard opens one WebSocket directly to the loopback API. CPU, RAM, swap and network update every second. The disk card retains its last reading for 30 seconds. The four usage charts show up to 60 entries in arrival order, including gaps. A missing value breaks its line. A connection interruption, a backward clock change or an interval over 1.5 seconds inserts a gap. Reloading clears history.
+The dashboard opens one WebSocket directly to the loopback API. CPU, RAM, swap and network update every second. The disk card retains its last reading for 30 seconds. The four usage charts show up to 60 entries in arrival order, including gaps. A missing value breaks its line. A connection interruption, a backward clock change or an incoming interval over 1.5 seconds inserts a gap. Reloading clears history.
 
 After five seconds without updates, the dashboard marks the data stale and reconnects. A failed connection leaves the previous readings visible. Retries start after one second and double up to 30 seconds. Select **Refresh** or **Retry** to reconnect immediately.
 
 Each timestamp uses UTC. Hover over it for the full timestamp. Memory usage is total minus available. Root disk usage comes directly from the API because reserved blocks affect available space. Sizes use binary units. Receive and send rates include loopback as a separate row.
+
+## Explore the dashboard
+
+- **Overview** shows CPU, RAM, swap and root capacity charts. Hover or focus a chart and use Left, Right, Home or End to inspect UTC time and percentage. Network link speed uses decimal Mb/s. Traffic and SSD throughput use binary bytes per second.
+- **Processes** groups the top five applications by Linux process name. RSS sums can count shared pages more than once. Sort columns or filter by name or PID. End task requires explicit confirmation and the code shown in the interactive backend terminal. Cancel leaves the process alone. A pending termination allows a separately confirmed Force stop for the same instance for up to 60 seconds. Both actions can lose unsaved work. Never paste the code into chat.
+- **Hardware** shows logical CPU policies, memory modules, graphics memory, storage, network adapters, sensors and battery readings. Read the [source limitations](../backend/README.md#hardware-and-processes) before comparing GPU usage between tools.
+- **Settings** changes the tab's display interval to 1, 2, 5 or 10 seconds. The socket still receives each tick, so intentional skips preserve continuity. Choose one of five theme-aware colors per chart and move panels using the arrow buttons with a pointer or keyboard. Toggle the theme in the sidebar. Reload resets preferences.
 
 ## Verify
 

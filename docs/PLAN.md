@@ -9,10 +9,11 @@ Work through one approved stage at a time. Use one branch per stage, starting fr
 - **Stage 2 — merged into `main` in PR #3.** The [backend guide](../backend/README.md) documents the offline FastAPI server, response contract and local access limits.
 - **Stage 3 — merged into `main` in PR #5.** The [frontend guide](../frontend/README.md) covers the React dashboard, manual refresh and recovery.
 - **Stage 4 — [interactive demo published](https://github.com/DaniCh14/linux-insight/releases/tag/stage-4-demo).** Shared sampling, live charts and automatic reconnection are implemented. The user stopped the performance run early. See the verification record below.
+- **Stage 5 — implemented locally.** The dashboard, manual process controls, hardware details, device rates and viewer settings are on `stage-5-dashboard`. See verification below.
 
 ## Next steps
 
-The user approved the expanded stage 5 scope on 2026-12-22. Start from an up-to-date `main` containing the stage 4 sampler and dashboard.
+The user approved the expanded stage 5 scope on 2026-12-22. Review the local changes and outstanding performance target before publication. Later stages require separate approval.
 
 ## MVP 1 — Local system monitor
 
@@ -22,7 +23,7 @@ The user approved the expanded stage 5 scope on 2026-12-22. Start from an up-to-
 | 2 (merged) | FastAPI health and metric routes | Loopback API validates responses, exposes OpenAPI and passes integration tests for successful and partial reads |
 | 3 (PR #5) | React dashboard | Real data, loading and offline states are visible. Type checks, production build and relevant Vitest tests pass |
 | 4 (demo) | Shared sampler and live charts | Multiple clients reuse samples. Reconnect and bounded history work. Record a 30-minute run (stopped early at user request) against the [performance targets](PRD.md) |
-| 5 (scope approved) | Dashboard redesign, process management, hardware details, live resource metrics and update settings | Meet the stage 5 checks below and the [process and hardware requirements](PRD.md). Preserve offline operation and shared sampling |
+| 5 (implemented locally) | Dashboard redesign, process management, hardware details, live resource metrics and update settings | Meet the stage 5 checks below and the [process and hardware requirements](PRD.md). Preserve offline operation and shared sampling |
 
 ### Stage 5 acceptance checks
 
@@ -78,3 +79,10 @@ The user approved the expanded stage 5 scope on 2026-12-22. Start from an up-to-
 - ESLint, TypeScript, all six Vitest cases and the production build passed. Vite warned about the 672 kB minified JavaScript bundle (199 kB gzip). Firefox 162 headless showed four charts in production preview, reported disconnection and recovered automatically after an API restart. Other browsers were not checked.
 - The user stopped the planned 30-minute run after about 18 minutes. The retained 10-minute checkpoint covered 600 dashboard updates with no CPU timestamp intervals over 1.5 seconds, a maximum interval of 1.002 seconds and no disconnects. Average backend CPU was 0.98% of one logical CPU and peak RSS was 48.77 MiB. Both were within target for that window. The full 30-minute targets remain unverified.
 - Environment and method: Linux Mint 22.3, 20 logical CPUs, Python 3.12.3, one Uvicorn process, one Firefox dashboard and AI disabled. Core metrics ran every second and disk every 30 seconds. Divide the backend user plus system CPU time delta by elapsed monotonic time and multiply by 100. Read peak RSS from Linux VmHWM and observe changes to the first card's UTC timestamp. The run preceded a close-timeout safeguard and a chart code cleanup.
+
+### Stage 5 — 2026-12-22
+
+- Verified the locked Python 3.12 environment, Ruff, formatting and 55 synthetic Pytest cases. Tests cover instance changes, termination, denied requests, partial hardware data, counter resets and slower timestamps shared across viewers. Signals were simulated throughout. No real process was targeted through the dashboard.
+- Node 24, ESLint, TypeScript, nine synthetic Vitest cases and the production build passed. Chromium headless opened all four views at 320, 360 and 1280 px with no page overflow. Checked keyboard and pointer chart inspection, panel movement, color and interval changes, theme switching and recovery with a chart gap after restarting the API. Automated contrast checks found no violations on the dark overview and all light pages. Firefox and screen readers were not checked in this stage.
+- Cross-checked the live processor count, uptime and memory against procfs. Confirmed integrated Intel DRM counters, the optional Vulkan heap, EDAC, battery, sensor, SSD and wireless speed availability. Dedicated VRAM is separate from integrated allocations. The kernel hides the reserved graphics capacity from the current user. See [source limitations](../backend/README.md#hardware-and-processes).
+- Short CPU checks used one local Chromium preview and the API process user and system tick delta divided by elapsed time and ticks per second. After reducing repeated reads and worker contention, the final 32-second observation remained above the 2% single-CPU target. Process scans and DRM descriptor discovery add work. The full 30-minute CPU, peak RSS and cadence targets remain unverified.

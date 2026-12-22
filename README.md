@@ -1,8 +1,8 @@
 # Linux Insight
 
-Linux Insight is a local system monitor for a Linux laptop. The first release will show real measurements, processes and available sensors in a browser. Later releases will add local history, alerts, service and log inspection, and optional conversational diagnostics.
+Linux Insight is a local system monitor for a Linux laptop. It shows live measurements, processes and available sensors in a browser. Later releases will add local history, alerts, service and log inspection, and optional conversational diagnostics.
 
-**Stage 4 — Live dashboard.** After environment setup, follow the [backend guide](backend/README.md) to start the API and the [frontend guide](frontend/README.md) to open the React dashboard in a second terminal. The dashboard streams CPU, RAM, swap, root filesystem usage and per-interface traffic from a shared local sampler. See the [development plan](docs/PLAN.md) for verification results and later stages.
+**Stage 5 — Local system monitor.** After environment setup, follow the [backend guide](backend/README.md) to start the API and the [frontend guide](frontend/README.md) to open the React dashboard in a second terminal. Explore live resource charts, storage and network rates, process rankings and hardware in four views. Manual process control requires the code shown in the API terminal. See the [development plan](docs/PLAN.md) for verification results and later stages.
 
 ## Check the development environment
 
@@ -25,7 +25,7 @@ node --version
 npm --version
 ```
 
-The [configuration example](.env.example) describes planned defaults. The collectors run offline and require only Python and psutil. Future credentials belong in the backend environment only.
+The [configuration example](.env.example) describes planned defaults. The collectors work offline. The optional Intel Vulkan heap reading uses a locally installed vulkaninfo. Future credentials belong in the backend environment only.
 
 ## Navigate the project
 

@@ -27,7 +27,7 @@ Open `http://127.0.0.1:8000/api/v1/health` in a browser. Use these GET paths on 
 | Path | Response |
 | --- | --- |
 | `/api/v1/health` | Server liveness (`{"status":"ok"}`) independent of collector availability |
-| `/api/v1/metrics` | Object with `cpu`, `memory`, `disk` and `network` matching the individual responses |
+| `/api/v1/metrics` | Shared snapshot including all [hardware and process sources](#hardware-and-processes) and the four individual responses |
 | `/api/v1/metrics/cpu` | Aggregate CPU sample with cumulative busy and idle seconds and usage percent |
 | `/api/v1/metrics/memory` | Independent `ram` and `swap` samples in bytes |
 | `/api/v1/metrics/disk` | Root filesystem sample in bytes |
@@ -40,11 +40,11 @@ Each source retains its UTC timestamp. Source failures return HTTP 200 with a nu
 
 Connect to `ws://127.0.0.1:8000/api/v1/metrics/live` for the latest snapshot immediately and subsequent updates as JSON text in the aggregate HTTP format. The server requires exactly one allowed Origin (the matching HTTP host or `http://127.0.0.1` on port 5173 or 4173), an allowed Host and no query. Up to 16 clients may subscribe. Sending application data closes the connection. A slow sender skips intermediate snapshots and has a five-second send timeout.
 
-A failed, invalid or timed-out collector produces a source error. Each collector has a 500 ms wait budget and at most one outstanding worker. Python cannot interrupt a blocked system call. Until it finishes, that source stays unavailable and other sources continue updating.
+A failed, invalid or timed-out collector produces a source error. Each scheduled collector has a 500 ms wait budget and at most one outstanding worker. Python cannot interrupt a blocked system call. Until it finishes, that source stays unavailable and other sources continue updating.
 
 ### HTTP access
 
-The launcher binds to `127.0.0.1:8000` with fixed defaults. Requests must use that host or `localhost:8000` and any Origin must match the HTTP host exactly. Invalid hosts or origins return 403. Query parameters return 400. Unexpected HTTP handler errors return 500 with `internal_error`. Local processes can read the API without credentials.
+The launcher binds to `127.0.0.1:8000` with fixed defaults. GET requests must use that host or `localhost:8000` and any Origin must match the HTTP host exactly. Invalid hosts or origins return 403. Query parameters return 400. Unexpected HTTP handler errors return 500 with `internal_error`. Local processes can read the API without credentials.
 
 ## Read a live sample
 
@@ -86,3 +86,28 @@ CPU usage spans 0–100% across all logical CPUs combined. It divides the change
 Disk usage defaults to the filesystem containing `/`. Pass a path on another mount to inspect it. Reserved blocks can make total space larger than used plus user-available space. Live readings may differ slightly with timing. Compare the same interval and units when checking results.
 
 The [architecture](../docs/ARCHITECTURE.md) describes the API and ownership of data. Read [backend instructions](AGENTS.md) before introducing a new runtime dependency.
+
+## Hardware and processes
+
+The aggregate GET and WebSocket return these additional timestamped readings. Missing optional fields are null. No command lines, environment variables, serial numbers or device UUIDs are included. Local applications with loopback access can read process names and PIDs.
+
+| Source | Interval | Interpretation |
+| --- | --- | --- |
+| processor | 1 s | Linux uptime and logical CPU deltas from procfs. CPUFreq policy lists identify shared clocks. The scaling frequency is reported in MHz |
+| drives | 1 s | Non-rotational whole devices with a device link in sysfs. The read_bps and write_bps fields use bytes per second from monotonic counter deltas. Removable flash can also qualify |
+| network | 1 s | Driver and PCI model where available. Link speed in bits/s uses psutil or the Wireless Extensions transmit rate. Traffic can include local transfers |
+| gpu | 2 s | DRM sysfs and visible Intel i915 or xe clients. Client descriptors are rediscovered every 30 s. The fallback estimates the busiest engine class from engine-time deltas, capped at 100% |
+| processes | 3 s | Linux process name, PID, start ticks, RSS in bytes and CPU time delta divided by elapsed time. One fully occupied logical CPU is 100%. Multithreaded processes may exceed 100% |
+| sensors | 3 s | Dynamic hwmon temperature and fan inputs. Zero RPM is a valid reading |
+| batteries | 10 s | Charge from capacity. Health is 100 times full divided by design capacity for one battery using either energy or charge in matching units |
+| modules | 30 s | EDAC memory type and module capacity where exposed |
+
+GPU memory distinguishes dedicated VRAM, shared allocations, resident shared pages and reserved graphics RAM. DRM client totals can miss inaccessible clients and double-count shared buffers. Redacted graphics reservation addresses yield an unknown capacity. Intel integrated graphics are identified by vendor and the conventional integrated PCI function in the absence of reported dedicated capacity.
+
+An optional startup worker runs `/usr/bin/vulkaninfo --text` once with a six-second timeout and keeps only the byte size of a single unambiguous Intel integrated Vulkan heap. The heap is a driver-reported size for Vulkan applications. Actual available memory varies. If the tool is missing, monitoring continues with this field unavailable.
+
+### Manual process control
+
+Start the backend in an interactive terminal as an ordinary user. Its random control code lasts until restart. Keep it private. Without a terminal, the API stays read-only. The dashboard sends a confirmed selection to POST `/api/v1/processes/stop` from the exact Vite development or preview origin. The endpoint accepts at most 1024 bytes of plain-text JSON. It checks the code, latest selection, live process name, start ticks and user IDs, excludes PID 1 and the API process, and requires Linux pidfd support. The code is a local capability. Anyone who obtains it can impersonate the user.
+
+End task sends SIGTERM and waits up to 250 ms. Only a pending request enables a separately confirmed SIGKILL for that instance for 60 seconds. No automatic retries or privileged fallback are available. Exercise the synthetic controls with `uv run --offline --locked pytest -q tests/test_details.py`.
