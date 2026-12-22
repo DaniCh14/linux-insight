@@ -1,5 +1,7 @@
 from typing import Literal
 
+from pydantic import AwareDatetime
+
 from app.collectors.sample import RateStatus
 
 from .base import Bytes, Rate, Response
@@ -15,6 +17,8 @@ class Core(Response):
 class Processor(Response):
     model: str | None
     uptime_seconds: Rate | None
+    booted_at: AwareDatetime | None
+    uptime_source: Literal["timesync", "kernel"] | None
     cores: list[Core]
 
 

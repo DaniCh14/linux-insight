@@ -93,7 +93,7 @@ The aggregate GET and WebSocket return these additional timestamped readings. Mi
 
 | Source | Interval | Interpretation |
 | --- | --- | --- |
-| processor | 1 s | Linux uptime and logical CPU deltas from procfs. CPUFreq policy lists identify shared clocks. The scaling frequency is reported in MHz |
+| processor | 1 s | Estimated time since boot, UTC boot timestamp, uptime source and logical CPU deltas from procfs. CPUFreq policy lists identify shared clocks. The scaling frequency is reported in MHz |
 | drives | 1 s | Non-rotational whole devices with a device link in sysfs. The read_bps and write_bps fields use bytes per second from monotonic counter deltas. Removable flash can also qualify |
 | network | 1 s | Driver and PCI model where available. Link speed in bits/s uses psutil or the Wireless Extensions transmit rate. Traffic can include local transfers |
 | gpu | 2 s | DRM sysfs and visible Intel i915 or xe clients. Client descriptors are rediscovered every 30 s. The fallback estimates the busiest engine class from engine-time deltas, capped at 100% |
@@ -105,6 +105,12 @@ The aggregate GET and WebSocket return these additional timestamped readings. Mi
 GPU memory distinguishes dedicated VRAM, shared allocations, resident shared pages and reserved graphics RAM. DRM client totals can miss inaccessible clients and double-count shared buffers. Redacted graphics reservation addresses yield an unknown capacity. Intel integrated graphics are identified by vendor and the conventional integrated PCI function in the absence of reported dedicated capacity.
 
 An optional startup worker runs `/usr/bin/vulkaninfo --text` once with a six-second timeout and keeps only the byte size of a single unambiguous Intel integrated Vulkan heap. The heap is a driver-reported size for Vulkan applications. Actual available memory varies. If the tool is missing, monitoring continues with this field unavailable.
+
+### Uptime and boot time
+
+The processor reports `uptime_seconds` including suspend time, `booted_at` in UTC and `uptime_source`. With `timesync`, the collector subtracts the monotonic offset of the first early systemd-timesyncd synchronization from its wall timestamp. This can correct excess suspend time after a clock adjustment. The optional 150 ms journal probe requests only the first matching synchronization or sleep event ID and metadata for this boot. It caches the reference and can retry during the first ten minutes. It never requests message text or changes the system clock.
+
+A missing, late or post-suspend sync, denied access, or a duration outside the monotonic-to-kernel range (one second tolerance) falls back to `kernel` via `/proc/uptime`. An unreadable uptime yields null fields. Estimates depend on available journal history and current wall-clock accuracy.
 
 ### Application and window search
 

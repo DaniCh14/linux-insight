@@ -43,6 +43,8 @@ export const metrics = z.object({
     z.object({
       model,
       uptime_seconds: number,
+      booted_at: z.iso.datetime({ offset: true }).nullish(),
+      uptime_source: z.enum(['timesync', 'kernel']).nullish(),
       cores: z.array(
         z.object({ name, usage_percent: number, frequency_mhz: number, policy_cpus: model }),
       ),

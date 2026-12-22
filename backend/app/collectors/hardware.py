@@ -3,11 +3,13 @@
 import fcntl
 import socket
 import struct
+from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
 
 import psutil
 
+from . import uptime
 from .sample import read_sample
 
 SYS = Path("/sys")
@@ -130,13 +132,21 @@ def collect_cores(previous=None):
                     else policies[name],
                 }
             )
-        uptime = (text(PROC / "uptime") or "").split()
+        anchor = old.get("anchor") if old else None
+        if not old or (refresh and anchor is None and now <= uptime.EARLY_SECONDS):
+            anchor = uptime.early_boot()
+        duration, booted_at, source = uptime.estimate(
+            text(PROC / "uptime"), now, datetime.now(UTC), anchor
+        )
         return {
             "refresh": now + 30 if refresh else old["refresh"],
             "model": fields(PROC / "cpuinfo").get("model name")
             if refresh
             else old["model"],
-            "uptime_seconds": float(uptime[0]) if uptime else None,
+            "anchor": anchor,
+            "uptime_seconds": duration,
+            "booted_at": booted_at,
+            "uptime_source": source,
             "cores": cores,
             "times": times,
         }
