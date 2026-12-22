@@ -1,6 +1,6 @@
 # Linux Insight Tabs for Firefox
 
-This optional local extension adds one row per matching Firefox tab in **Processes**. It works in the Firefox profile where you load it, including background tabs. YouTube is enabled by default. To include other HTTP and HTTPS tabs, click the extension's toolbar action and accept Firefox's optional tabs permission. Private windows and the dashboard are excluded.
+This optional local extension adds one row per matching Firefox tab in **Processes**. It works in the Firefox profile where you load it, including background tabs. Search any HTTP or HTTPS tab by hostname or title, including [GitHub](http://127.0.0.1:4173/#processes?search=github). Private windows, browser-internal pages and the dashboard are excluded.
 
 ## Load a temporary copy
 
@@ -11,13 +11,22 @@ This optional local extension adds one row per matching Firefox tab in **Process
 
 Firefox removes temporary extensions on restart. See [Mozilla's temporary installation guide](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/). No signed package is published.
 
+## Link a Firefox process
+
+1. Open Firefox Process Manager with Shift + Esc or `about:processes`. Find the website and note its content PID.
+2. In Linux Insight, select **Link PID** on the tab row and enter that number. The table shows live process CPU and resident RAM. Click the PID and submit an empty field to unlink.
+3. Sort by website, PID, CPU or RAM. The values belong to the selected process, which can serve multiple tabs. A tab can also use more than one process. Do not sum tab rows.
+
+The extension checks for a live user-owned Firefox content process, but cannot independently verify the site's assignment. Check the PID again after reloading a website. A detected URL change, process exit, PID reuse, tab discard or tab closure clears the link. Associations stay in dashboard memory and expire on dashboard reload. Stale and missing measurements are hidden. **Close tab** always uses the Firefox tab identity independently of the PID.
+
 ## Permissions and limits
 
-Firefox grants access to the YouTube and loopback origins. The content script renders only on the two local dashboard origins. The extension searches tab titles and hostnames locally and sends no tab inventory to the backend. The dashboard can see whether there is a matching tab. A desktop search still sends the typed query to the local API. The extension checks the selected tab's ID, window, title and URL again immediately before requesting removal. Browser navigation and removal are separate operations. Firefox tab metadata supplies no per-tab CPU or RAM figures.
+Version 1.1 uses Firefox's [tabs permission](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs) for web tab URLs and titles. Only loopback has host permission. The content script renders only on the two local dashboard origins. The extension searches tab titles and hostnames locally and sends no tab inventory to the backend. The dashboard can see whether there is a matching tab. A desktop search still sends the typed query to the local API. The extension checks the selected tab's ID, window, title and URL again immediately before requesting removal. Browser navigation and removal are separate operations. Firefox tab metadata supplies no per-tab CPU or RAM figures.
 
 Run these checks from the repository root with Node 24.
 
 ```bash
+node --check firefox-tabs/links.js
 node --check firefox-tabs/panel.js
 node --check firefox-tabs/background.js
 node --test firefox-tabs/tests/*.mjs

@@ -359,3 +359,31 @@ test('deep link finds a background media session even without a window match', a
     window.history.replaceState(null, '', '/')
   }
 })
+
+test('shares only live user-owned Firefox content metrics with the tab panel', () => {
+  const row = {
+    pid: 123,
+    start: 42,
+    name: 'Isolated Web Co',
+    owned: true,
+    cpu_percent: 0,
+    rss_bytes: 1024,
+    executable: 'firefox-bin',
+    application: 'Firefox',
+  }
+  const rows = [
+    row,
+    { ...row, owned: false, pid: 124 },
+    { ...row, name: 'firefox-bin', pid: 125 },
+    { ...row, executable: 'other', pid: 126 },
+  ]
+  render(<Dashboard />)
+  sockets[0]!.sendSample({ ...snapshot, processes: { ...ok, value: { rows } } })
+  fireEvent.click(screen.getByText('Processes'))
+  const panel = document.getElementById('linux-insight-tabs')!
+  expect(JSON.parse(panel.dataset.firefox!)).toEqual([
+    { pid: 123, start: 42, cpu: 0, ram: 1024, cpuLabel: '0.0%', ramLabel: '1 KiB' },
+  ])
+  act(() => sockets[0]!.onclose?.())
+  expect(panel.dataset.firefox).toBeUndefined()
+})

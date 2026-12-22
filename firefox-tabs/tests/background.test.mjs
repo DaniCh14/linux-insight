@@ -6,11 +6,11 @@ import vm from 'node:vm'
 const code = readFileSync(new URL('../background.js', import.meta.url), 'utf8')
 const sender = { id: 'fixture', frameId: 0, tab: { id: 99 }, url: 'http://127.0.0.1:4173/' }
 const first = { id: 1, title: 'Example', url: 'https://www.youtube.com/watch?v=fixture', windowId: 3 }
-function setup(allSites = false) {
+function setup() {
   const tabs = [
     first,
     { ...first, id: 2 },
-    { ...first, id: 3, url: 'https://example.org/' },
+    { ...first, id: 3, url: 'https://github.com/example' },
     { ...first, id: 4, incognito: true },
     { ...first, id: 5, url: sender.url },
   ]
@@ -25,8 +25,6 @@ function setup(allSites = false) {
         },
       },
     },
-    action: { onClicked: { addListener() {} } },
-    permissions: { contains: async () => allSites },
     tabs: {
       query: async () => tabs,
       get: async (id) => tabs.find((tab) => tab.id === id),
@@ -42,7 +40,7 @@ test('two matching tabs keep distinct identities and only the selected ID closes
   const result = await handle({ type: 'list' }, sender)
   assert.deepEqual(
     Array.from(result.tabs, (t) => t.id),
-    [1, 2],
+    [1, 2, 3],
   )
   assert.equal(await handle({ type: 'close', tab: result.tabs[1] }, sender), 'closed')
   assert.deepEqual(removed, [2])
@@ -64,11 +62,15 @@ test('rejects navigation, changed windows, missing tabs and untrusted origins', 
   }
   assert.deepEqual(removed, [])
 })
-test('optional wider visibility still excludes private and dashboard tabs', async () => {
-  const { handle } = setup(true)
+test('GitHub and other websites appear without a toolbar action, excluding private and dashboard tabs', async () => {
+  const { handle, tabs } = setup()
+  tabs.push(
+    { ...first, id: 6, url: 'https://example.org/' },
+    { ...first, id: 7, url: 'about:processes' },
+  )
   const result = await handle({ type: 'list' }, sender)
   assert.deepEqual(
-    Array.from(result.tabs, (t) => t.id),
-    [1, 2, 3],
+    Array.from(result.tabs, (t) => t.site),
+    ['YouTube', 'YouTube', 'github.com', 'example.org'],
   )
 })

@@ -9,6 +9,24 @@ type Sort = keyof typeof columns
 const identity = (row: ProcessRow) => JSON.stringify([row.pid, row.start, row.name])
 const cpu = (value: number | null) => (value === null ? 'Unavailable' : value.toFixed(1) + '%')
 
+function firefoxMetrics(rows: ProcessRow[]) {
+  return rows
+    .filter(
+      (row) =>
+        row.owned &&
+        /^firefox(?:-bin|-esr)?$/i.test(row.executable ?? '') &&
+        /^(?:isolated web|web content|webisolated|serviceworker)/i.test(row.name),
+    )
+    .map((row) => ({
+      pid: row.pid,
+      start: row.start,
+      cpu: row.cpu_percent,
+      ram: row.rss_bytes,
+      cpuLabel: cpu(row.cpu_percent),
+      ramLabel: bytes(row.rss_bytes),
+    }))
+}
+
 function appName(row: ProcessRow) {
   return row.application || row.name
 }
@@ -149,17 +167,21 @@ export function Processes({
 
       <section className="traffic">
         <div className="toolbar">
-          <h2>Processes · {visible.length}</h2>
+          <h2>{term ? 'Search results' : 'Processes · ' + visible.length}</h2>
           <input
             aria-label="Filter processes"
-            placeholder="App, process, window or PID"
+            placeholder="App, website, tab title or PID"
             type="search"
             maxLength={128}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
-        <div id="linux-insight-tabs" data-search={term} />
+        <div
+          id="linux-insight-tabs"
+          data-search={term}
+          data-firefox={live && sample.value ? JSON.stringify(firefoxMetrics(rows)) : undefined}
+        />
         {term && live && sample.value && !hosts.length && (
           <p className="desktop-results px-5 pb-3" aria-live="polite">
             {matches === undefined

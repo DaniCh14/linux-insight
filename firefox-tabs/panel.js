@@ -1,40 +1,146 @@
-// Keep tab metadata in Firefox's isolated content script, outside the page API.
+// Only the extension handles tab identities. No tab inventory is sent to the API.
 if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)) {
   const panel = document.createElement('div')
   const root = panel.attachShadow({ mode: 'closed' })
-  const element = (tag, text) => {
+  const element = (tag, text = '') => {
     const node = document.createElement(tag)
     node.textContent = text
     return node
   }
   const heading = element('strong', 'Firefox tabs')
-  const note = element('p', '')
-  const status = element('p', '')
+  const note = element(
+    'p',
+    'Link PID uses the site PID from Firefox (Shift + Esc). CPU and RAM are process totals and may cover several tabs.',
+  )
+  const status = element('p')
   status.setAttribute('role', 'status')
-  const list = element('div', '')
+  const scroll = element('div')
+  const table = element('table')
+  table.setAttribute('aria-label', 'Firefox tabs')
+  const head = table.createTHead().insertRow()
+  const body = table.createTBody()
+  scroll.append(table)
+  const links = new ProcessLinks()
+  let sort = 'site'
+  let ascending = true
+  let rendered = ''
+  let busy = false
+  let generation = 0
+  for (const [key, label] of Object.entries({
+    site: 'Website / tab',
+    pid: 'PID',
+    cpu: 'CPU',
+    ram: 'RAM',
+    action: 'Action',
+  })) {
+    const th = element('th')
+    th.scope = 'col'
+    if (key === 'action') th.textContent = label
+    else {
+      const button = element('button', label)
+      button.onclick = () => {
+        ascending = sort === key ? !ascending : key === 'site' || key === 'pid'
+        sort = key
+        refresh()
+      }
+      th.dataset.key = key
+      th.append(button)
+    }
+    head.append(th)
+  }
   root.append(
     element(
       'style',
       `
-    :host {display:block;padding:0 20px 16px}
+    :host {display:block;padding:0 0 14px}
+    :host > strong,p {display:block;padding:0 20px}
     p {font-size:14px;color:var(--muted);margin:6px 0}
     p:empty {display:none}
-    article {display:flex;gap:12px;align-items:center;justify-content:space-between;
-      border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}
-    button {flex:none;font:inherit;font-size:14px;color:var(--warning);background:var(--hover);
-      border:none;border-radius:8px;cursor:pointer;padding:9px 12px}
+    div {overflow:auto;max-height:55vh}
+    table {width:100%;min-width:660px;border-collapse:collapse;table-layout:fixed;text-align:right}
+    th,td {padding:12px clamp(6px,1.3vw,20px);border-top:1px solid var(--line);overflow-wrap:anywhere}
+    th:first-child {text-align:left;width:32%}
+    th p {padding:0;font-weight:400}
+    thead {background:var(--hover);color:var(--muted);font-size:14px;position:sticky;top:0}
+    button {font:inherit;font-size:14px;color:var(--highlight);background:var(--hover);
+      border:none;border-radius:8px;cursor:pointer;padding:7px}
+    button:disabled {opacity:.65;cursor:default}
+    td:last-child button {color:var(--warning)}
+    thead button {color:inherit;font-weight:600}
+    [aria-sort=ascending] button::after{content:' ↑'}
+    [aria-sort=descending] button::after{content:' ↓'}
     button:focus-visible {outline:3px solid var(--highlight)}
   `,
     ),
     heading,
     note,
     status,
-    list,
+    scroll,
   )
 
-  let busy = false
-  let rendered = ''
-  let generation = 0
+  async function closeTab(tab) {
+    if (
+      !window.confirm(
+        'Close this ' +
+          tab.site +
+          ' tab?\n' +
+          tab.title.slice(0, 200) +
+          '\nTab ' +
+          tab.id +
+          ' · Unsaved work may be lost.',
+      )
+    )
+      return
+    const outcome = await browser.runtime.sendMessage({ type: 'close', tab })
+    status.textContent =
+      outcome === 'closed'
+        ? 'Tab closed.'
+        : outcome === 'changed'
+          ? 'The tab changed. Check the updated list.'
+          : 'Tab unavailable.'
+  }
+
+  function linkProcess(tab, mount) {
+    const value = window.prompt(
+      'Press Shift + Esc in Firefox to find the content PID for ' +
+        tab.site +
+        '. Enter it here. Leave empty to unlink.',
+    )
+    if (value === null) return
+    if (!value.trim()) {
+      links.clear(tab.id)
+      status.textContent = 'Process unlinked.'
+      return
+    }
+    const process = JSON.parse(mount.dataset.firefox || '[]').find(
+      (item) => String(item.pid) === value.trim(),
+    )
+    if (!process) {
+      status.textContent = 'No live Firefox content process with this PID. Check the PID and try again.'
+      return
+    }
+    links.link(tab, process)
+    status.textContent = 'Process linked manually. Check the PID again if the site changes.'
+  }
+
+  function action(row, label, fn) {
+    const button = element('button', label)
+    button.onclick = async (event) => {
+      if (!event.isTrusted || busy || !row.isConnected) return
+      busy = true
+      try {
+        await fn()
+      } catch {
+        status.textContent = 'Could not confirm the action. Check Firefox.'
+      } finally {
+        busy = false
+        refresh()
+      }
+    }
+    row.insertCell().append(button)
+    return button
+  }
+
   async function refresh() {
     const mount = document.getElementById('linux-insight-tabs')
     if (!mount || document.hidden || busy) return
@@ -44,82 +150,94 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
     try {
       const result = await browser.runtime.sendMessage({ type: 'list' })
       if (request !== generation || busy || !mount.isConnected) return
-      const tabs = result.tabs.filter((tab) => (tab.site + ' ' + tab.title).toLowerCase().includes(term))
+      const processes = JSON.parse(mount.dataset.firefox || 'null')
+      const linked = links.update(result.tabs, processes)
+      const tabs = result.tabs.filter((tab) =>
+        [tab.site, tab.title, String(tab.id), String(linked.get(tab.id)?.pid ?? '')].some((text) =>
+          text.toLowerCase().includes(term),
+        ),
+      )
+      tabs.sort((a, b) => {
+        const x = sort === 'site' ? a.site : linked.get(a.id)?.[sort]
+        const y = sort === 'site' ? b.site : linked.get(b.id)?.[sort]
+        if (x == null || y == null) return Number(x == null) - Number(y == null)
+        return (ascending ? 1 : -1) * (typeof x === 'string' ? x.localeCompare(y) : x - y)
+      })
       mount.dataset.connected = 'true'
       mount.dataset.found = String(tabs.length > 0)
-      const key = JSON.stringify([result.allSites, tabs])
-      if (key === rendered) return
-      rendered = key
-      heading.textContent = 'Firefox tabs · ' + tabs.length
-      note.textContent = result.allSites
-        ? 'Individual web tabs in this profile.'
-        : 'YouTube only. Click the Linux Insight Tabs toolbar icon to include other websites.'
-      list.replaceChildren()
-      for (const tab of tabs) {
-        const row = element('article', '')
-        const detail = element('div', '')
-        detail.append(
-          element('strong', tab.site),
-          element('p', tab.title),
-          element(
-            'p',
-            'Window ' + tab.windowId + ' · Tab ' + tab.id + (tab.audible ? ' · Playing audio' : ''),
-          ),
-        )
-        const close = element('button', 'Close tab')
-        close.addEventListener('click', async (event) => {
-          if (!event.isTrusted || busy || !row.isConnected) return
-          busy = true
-          try {
-            if (
-              !window.confirm(
-                'Close this ' +
-                  tab.site +
-                  ' tab?\n' +
-                  tab.title.slice(0, 200) +
-                  '\nTab ' +
-                  tab.id +
-                  ' · Unsaved work may be lost.',
-              )
-            )
-              return
-            const outcome = await browser.runtime.sendMessage({ type: 'close', tab })
-            status.textContent =
-              outcome === 'closed'
-                ? 'Tab closed.'
-                : outcome === 'changed'
-                  ? 'The tab changed. Check the updated list.'
-                  : 'Tab unavailable.'
-          } catch {
-            status.textContent = 'Could not confirm closure. Check Firefox.'
-          } finally {
-            busy = false
-            refresh()
-          }
-        })
-        row.append(detail, close)
-        list.append(row)
+      const key = JSON.stringify([
+        sort,
+        ascending,
+        tabs.map((t) => [t, linked.get(t.id)?.pid]),
+        !!processes,
+      ])
+      if (key !== rendered) {
+        rendered = key
+        heading.textContent = 'Firefox tabs · ' + tabs.length
+        scroll.hidden = note.hidden = !tabs.length
+        for (const th of head.querySelectorAll('[data-key]')) {
+          th.setAttribute(
+            'aria-sort',
+            th.dataset.key === sort ? (ascending ? 'ascending' : 'descending') : 'none',
+          )
+        }
+        body.replaceChildren()
+        for (const tab of tabs) {
+          const row = body.insertRow()
+          const detail = element('th')
+          detail.scope = 'row'
+          detail.append(
+            element('strong', tab.site),
+            element('p', tab.title),
+            element(
+              'p',
+              'Window ' +
+                tab.windowId +
+                ' · Tab ' +
+                tab.id +
+                (tab.audible ? ' · Playing audio' : '') +
+                (tab.discarded ? ' · Unloaded' : ''),
+            ),
+          )
+          row.append(detail)
+          const process = linked.get(tab.id)
+          const link = action(row, process ? String(process.pid) : 'Link PID', () =>
+            linkProcess(tab, mount),
+          )
+          link.disabled = !processes || tab.discarded
+          link.title = process ? 'Change or remove manual PID link' : 'Link a Firefox content process'
+          row.insertCell()
+          row.insertCell()
+          action(row, 'Close tab', () => closeTab(tab))
+        }
       }
+      tabs.forEach((tab, i) => {
+        const process = linked.get(tab.id)
+        body.rows[i].cells[2].textContent = process?.cpuLabel ?? '—'
+        body.rows[i].cells[3].textContent = process?.ramLabel ?? '—'
+      })
     } catch {
       rendered = ''
-      list.replaceChildren()
+      body.replaceChildren()
       delete mount.dataset.connected
       delete mount.dataset.found
-      note.textContent = 'Reconnect the extension and reload the dashboard.'
+      status.textContent = 'Reconnect the extension and reload the dashboard.'
     }
   }
-  const observer = new MutationObserver(() => {
+
+  const observer = new MutationObserver((records) => {
     const mount = document.getElementById('linux-insight-tabs')
-    if (mount && (panel.parentNode !== mount || mount.dataset.search !== panel.dataset.search)) {
-      panel.dataset.search = mount.dataset.search
+    if (
+      mount &&
+      (panel.parentNode !== mount || records.some((r) => r.target === mount && r.type === 'attributes'))
+    )
       refresh()
-    }
   })
   observer.observe(document.body, {
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ['data-search'],
+    attributeFilter: ['data-search', 'data-firefox'],
   })
   document.addEventListener('visibilitychange', refresh)
   setInterval(refresh, 2000)

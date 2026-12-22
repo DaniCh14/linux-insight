@@ -1,14 +1,10 @@
 const dashboardOrigins = new Set(['http://127.0.0.1:4173', 'http://127.0.0.1:5173'])
 
-// Firefox prompts before sharing metadata for sites beyond YouTube.
-browser.action.onClicked.addListener(() => browser.permissions.request({ permissions: ['tabs'] }))
-
-function describe(tab, allSites) {
+function describe(tab) {
   if (!tab.url || tab.incognito || !Number.isInteger(tab.id)) return null
   const url = new URL(tab.url)
   if (!['http:', 'https:'].includes(url.protocol) || dashboardOrigins.has(url.origin)) return null
   const youtube = url.protocol === 'https:' && /(^|\.)youtube\.com$/.test(url.hostname)
-  if (!youtube && !allSites) return null
   return {
     id: tab.id,
     windowId: tab.windowId,
@@ -16,6 +12,7 @@ function describe(tab, allSites) {
     site: youtube ? 'YouTube' : url.hostname,
     title: tab.title || url.hostname,
     audible: Boolean(tab.audible),
+    discarded: Boolean(tab.discarded),
   }
 }
 
@@ -28,16 +25,15 @@ async function handle(message, sender) {
     !dashboardOrigins.has(new URL(sender.url).origin)
   )
     return null
-  const allSites = await browser.permissions.contains({ permissions: ['tabs'] })
   if (message.type === 'list') {
     const tabs = await browser.tabs.query({})
-    return { allSites, tabs: tabs.map((tab) => describe(tab, allSites)).filter(Boolean) }
+    return { tabs: tabs.map(describe).filter(Boolean) }
   }
   if (message.type !== 'close' || !Number.isInteger(message.tab?.id)) return null
   const selected = message.tab
   try {
     const tab = await browser.tabs.get(selected.id)
-    const current = describe(tab, allSites)
+    const current = describe(tab)
     if (
       !current ||
       tab.id === sender.tab.id ||
