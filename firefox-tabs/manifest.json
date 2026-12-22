@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Linux Insight Tabs",
   "description": "Inspect and close individual web tabs from the local Linux Insight dashboard.",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "incognito": "not_allowed",
   "browser_specific_settings": {
     "gecko": {
@@ -17,7 +17,7 @@
   "content_scripts": [
     {
       "matches": ["http://127.0.0.1/*"],
-      "js": ["links.js", "panel.js"],
+      "js": ["links.js", "estimates.js", "panel.js"],
       "run_at": "document_idle"
     }
   ]

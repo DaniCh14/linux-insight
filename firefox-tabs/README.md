@@ -13,6 +13,14 @@ Firefox removes temporary extensions on restart. See [Mozilla's temporary instal
 
 ## Show CPU and RAM
 
+### Automatic estimates for one Firefox session
+
+Firefox 162 on Linux can display its own estimates in `about:processes?groupby=tab`. Open the address in a separate window, clear any search and expand site groups. Keep that tab selected and the window unminimized. It can sit behind the dashboard. The [optional session bridge](../backend/README.md#firefox-tab-estimates) requires Firefox accessibility support and the browser's main PID at API startup.
+
+Rows marked **Firefox estimate** use whole-machine CPU and rounded memory from Firefox. The extension requests updates about every four seconds while Processes is visible. It hides samples older than eight seconds. Duplicate titles, unloaded tabs, collapsed groups, unrecognized formats and missing readings may show dashes. A manual process link overrides the estimate until unlinked. Process CPU uses one logical core as 100%. Avoid comparing or adding readings with different bases.
+
+### Import process totals
+
 In Firefox Process Manager (Shift + Esc), copy site labels including their PIDs, such as `https://example.org (1234)`. Choose **Import site PIDs** in Processes and paste one or more labels. Firefox may only let you select individual labels. The extension reads the submitted text locally without clipboard permissions. Import covers all listed web tabs even when search hides some rows. It preserves existing links and skips unloaded tabs, missing processes and multiple candidate PIDs.
 
 Site matching uses the scheme and hostname, including subdomains. A matching site is a hint. Containers, frames and process changes can make the association incorrect. Check the PID in Firefox. **Shared PID** counts linked tabs across all windows, including filtered rows. Each row repeats the entire process total. For Firefox's own per-tab estimates, enter `about:processes?groupby=tab` in the address bar on builds with the tab view.
@@ -27,11 +35,12 @@ The extension checks for a live user-owned Firefox content process, but cannot i
 
 ## Permissions and limits
 
-Version 1.2 uses Firefox's [tabs permission](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs) for web tab URLs and titles. Only loopback has host permission. The content script renders only on the two local dashboard origins. The extension searches tab titles and hostnames locally and sends no tab inventory to the backend. The dashboard can see whether there is a matching tab. A desktop search still sends the typed query to the local API. The extension checks the selected tab's ID, window, title and URL again immediately before requesting removal. Browser navigation and removal are separate operations. Firefox tab metadata supplies no per-tab CPU or RAM figures.
+Version 1.3 uses Firefox's [tabs permission](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs) for web tab URLs and titles. Only loopback has host permission. The content script renders only on the two local dashboard origins. The extension searches tab titles and hostnames locally and sends no tab inventory to the backend. The dashboard can see whether there is a matching tab. A desktop search still sends the typed query to the local API. The extension checks the selected tab's ID, window, title and URL again immediately before requesting removal. Browser navigation and removal are separate operations. The optional bridge reads Firefox’s own table locally. Title matching uses a new random nonce per request. A trusted local viewer could test guesses against the returned hashes.
 
 Run these checks from the repository root with Node 24.
 
 ```bash
+node --check firefox-tabs/estimates.js
 node --check firefox-tabs/links.js
 node --check firefox-tabs/panel.js
 node --check firefox-tabs/background.js

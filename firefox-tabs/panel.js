@@ -10,7 +10,7 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
   const heading = element('strong', 'Firefox tabs')
   const note = element(
     'p',
-    'CPU and RAM show live process totals. Shared rows count the same process. For Firefox tab estimates, open about:processes?groupby=tab.',
+    'Firefox estimates use whole-system CPU. Linked PIDs show process totals (100% per core) and override estimates. Keep about:processes?groupby=tab open in a separate window with groups expanded.',
   )
   const controls = element('p')
   const bulk = element('button', 'Import site PIDs')
@@ -32,6 +32,23 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
   let rendered = ''
   let busy = false
   let generation = 0
+  let snapshot = null
+  let polling = false
+  let nextPoll = 0
+
+  async function poll() {
+    if (polling || performance.now() < nextPoll) return
+    polling = true
+    nextPoll = performance.now() + 4000
+    try {
+      snapshot = await fetchEstimates()
+    } catch {
+      snapshot = null
+    } finally {
+      polling = false
+      refresh()
+    }
+  }
   for (const [key, label] of Object.entries({
     site: 'Website / tab',
     pid: 'PID',
@@ -184,6 +201,11 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
       if (request !== generation || busy || !mount.isConnected) return
       const processes = JSON.parse(mount.dataset.firefox || 'null')
       const linked = links.update(result.tabs, processes)
+      if (processes) poll()
+      else snapshot = null
+      const estimates = await matchEstimates(result.tabs, snapshot)
+      if (request !== generation || busy || !mount.isConnected) return
+      const reading = (tab) => linked.get(tab.id) ?? estimates.get(tab.id)
       bulk.disabled = !processes
       const counts = new Map()
       for (const { pid } of linked.values()) counts.set(pid, (counts.get(pid) || 0) + 1)
@@ -193,8 +215,8 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
         ),
       )
       tabs.sort((a, b) => {
-        const x = sort === 'site' ? a.site : linked.get(a.id)?.[sort]
-        const y = sort === 'site' ? b.site : linked.get(b.id)?.[sort]
+        const x = sort === 'site' ? a.site : reading(a)?.[sort]
+        const y = sort === 'site' ? b.site : reading(b)?.[sort]
         if (x == null || y == null) return Number(x == null) - Number(y == null)
         return (ascending ? 1 : -1) * (typeof x === 'string' ? x.localeCompare(y) : x - y)
       })
@@ -203,7 +225,12 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
       const key = JSON.stringify([
         sort,
         ascending,
-        tabs.map((t) => [t, linked.get(t.id)?.pid, counts.get(linked.get(t.id)?.pid)]),
+        tabs.map((t) => [
+          t,
+          linked.get(t.id)?.pid,
+          counts.get(linked.get(t.id)?.pid),
+          estimates.has(t.id),
+        ]),
         !!processes,
       ])
       if (key !== rendered) {
@@ -236,6 +263,9 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
           )
           row.append(detail)
           const process = linked.get(tab.id)
+          if (!process && estimates.has(tab.id)) {
+            detail.append(element('p', 'Firefox estimate'))
+          }
           if (process && counts.get(process.pid) > 1) {
             detail.append(element('p', 'Shared PID · ' + counts.get(process.pid) + ' linked tabs'))
           }
@@ -252,7 +282,7 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
         }
       }
       tabs.forEach((tab, i) => {
-        const process = linked.get(tab.id)
+        const process = reading(tab)
         body.rows[i].cells[2].textContent = process?.cpuLabel ?? '—'
         body.rows[i].cells[3].textContent = process?.ramLabel ?? '—'
       })

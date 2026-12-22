@@ -71,6 +71,7 @@ def test_contract(client):
     assert set(spec["paths"]) == paths | {
         "/api/v1/processes/stop",
         "/api/v1/processes/windows",
+        "/api/v1/processes/firefox",
     }
     for path in paths:
         response = spec["paths"][path]["get"]["responses"]["200"]
@@ -332,3 +333,17 @@ def test_slow_stream_skips_superseded_updates():
         assert sent == [initial, sampler.latest.model_dump_json()]
 
     asyncio.run(check())
+
+
+def test_tab_estimates_require_dashboard_and_nonce(client, monkeypatch):
+    path = "/api/v1/processes/firefox"
+    nonce = "f" * 32
+    assert client.post(path, content=nonce).status_code == 403
+    headers = {**ORIGIN, "Content-Type": "text/plain"}
+    monkeypatch.setattr("app.api.main.dashboard_owner", lambda *_: False)
+    monkeypatch.setattr("app.api.main.read_tabs", lambda *_: {"at": 1, "rows": {}})
+    with TestClient(create_app(), base_url=BASE, client=("127.0.0.1", 5000)) as local:
+        assert local.post(path, headers=headers, content=nonce).json() is None
+        monkeypatch.setattr("app.api.main.dashboard_owner", lambda *_: True)
+        assert local.post(path, headers=headers, content="invalid").json() is None
+        assert local.post(path, headers=headers, content=nonce).json()["rows"] == {}

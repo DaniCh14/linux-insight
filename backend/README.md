@@ -114,6 +114,19 @@ During a search the dashboard can also POST up to 128 characters of plain text t
 
 Results contain only the matching process IDs, start ticks and source (window or media). The query stays on loopback. The server discards window titles and player metadata. A missing window source without a media match, an unverified caller or a busy lookup returns null. Neither source lists all browser tabs.
 
+### Firefox tab estimates
+
+The [optional Firefox extension](../firefox-tabs/README.md#automatic-estimates-for-one-firefox-session) uses a dedicated Firefox Process Manager window. Support was checked with Firefox 162 in English on Linux X11. The system interpreter at `/usr/bin/python3` needs PyGObject and Atspi 2.0. The regular API command leaves this integration off. To opt in for a running browser with accessibility already available, run these commands from `backend/` in place of the usual API command. Enter the main browser PID shown by Firefox.
+
+```bash
+read -r -p "Firefox main PID " browser_pid
+LINUX_INSIGHT_FIREFOX_PID="$browser_pid" uv run --offline --locked python -m app.api.main
+```
+
+The bridge never changes desktop accessibility settings. Accessibility can expose interface contents to other local applications. Use it only in a trusted session. Closing the manager window stops readings. Exiting that browser process ends the association even if the PID is reused.
+
+POST `/api/v1/processes/firefox` accepts a 32-character lowercase hexadecimal nonce as plain text with the same origin and socket checks as window search. One lookup runs at a time with a two-second helper timeout. The helper checks the browser process and document URL, reads individual tab rows and returns a Unix observation timestamp and estimates keyed by SHA-256 of nonce plus title. Titles and addresses are never logged or returned. A viewer knowing the nonce can test title guesses. CPU is a percentage of the whole computer with a separate flag for values below 0.01%. Memory in bytes is converted from Firefox's rounded binary units. Unsupported formats and missing cells are unavailable. A missing source returns null.
+
 ### Manual process control
 
 Run the browser, Vite and backend under the same ordinary Linux account. Confirm each action in the dashboard. The backend can run without a terminal. POST `/api/v1/processes/stop` accepts up to 1024 bytes of plain-text JSON from the exact Vite development or preview origin. The API checks the client connection and dashboard listener against Linux socket owners in `/proc/net/tcp` and `/proc/net/tcp6`. If it cannot verify ownership, it refuses the action. Monitoring remains available.

@@ -1,4 +1,5 @@
 import asyncio
+import re
 from contextlib import suppress
 
 import uvicorn
@@ -21,6 +22,7 @@ from app.schemas.metrics import (
     Reading,
 )
 from app.services.actions import Actions, Selection
+from app.services.firefox import TabSnapshot, firefox_session, read_tabs
 from app.services.local_access import dashboard_owner
 from app.services.metrics import MetricsService
 
@@ -29,6 +31,7 @@ PORT = 8000
 LOCAL_HOSTS = {f"{HOST}:{PORT}", f"localhost:{PORT}"}
 
 
+TABS = "/api/v1/processes/firefox"
 WINDOWS = "/api/v1/processes/windows"
 ACTION = "/api/v1/processes/stop"
 VIEWERS = {"http://127.0.0.1:5173", "http://127.0.0.1:4173"}
@@ -36,6 +39,8 @@ VIEWERS = {"http://127.0.0.1:5173", "http://127.0.0.1:4173"}
 
 def create_app() -> FastAPI:
     actions = Actions()
+    browser = firefox_session()
+    tab_lookup = asyncio.Lock()
     lookup = asyncio.Semaphore(4)
     service = MetricsService()
     app = FastAPI(
@@ -47,7 +52,7 @@ def create_app() -> FastAPI:
         hosts = request.headers.getlist("host")
         origins = request.headers.getlist("origin")
         private_post = (
-            request.url.path in {ACTION, WINDOWS} and request.method == "POST"
+            request.url.path in {ACTION, WINDOWS, TABS} and request.method == "POST"
         )
         if (
             len(hosts) != 1
@@ -86,6 +91,16 @@ def create_app() -> FastAPI:
                 return None
             raw.extend(chunk)
         return raw
+
+    @app.post(TABS)
+    async def firefox_tabs(request: Request) -> TabSnapshot | None:
+        raw = await payload(request)
+        if not raw or not re.fullmatch(rb"[0-9a-f]{32}", raw) or tab_lookup.locked():
+            return None
+        async with tab_lookup:
+            if not await verified(request):
+                return None
+            return await asyncio.to_thread(read_tabs, browser, raw.decode())
 
     @app.post(WINDOWS)
     async def windows(request: Request) -> list[DesktopMatch] | None:
