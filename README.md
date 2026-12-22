@@ -36,6 +36,7 @@ The [configuration example](.env.example) describes planned defaults. The collec
 | Approved choices and trade-offs | [Decision log](docs/DECISIONS.md) |
 | Backend and Linux data sources | [Backend guide](backend/README.md) |
 | Browser dashboard | [Frontend guide](frontend/README.md) |
+| Individual Firefox tabs | [Optional Firefox extension](firefox-tabs/README.md) |
 | Codex workflow, checks and documentation rules | [Project instructions](AGENTS.md) |
 
 Use one branch per approved stage and separate changes into atomic commits. Check the diff, run applicable checks and record actual results before requesting publication. Keep private measurements, logs and credentials out of Git.

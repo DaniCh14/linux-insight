@@ -56,6 +56,8 @@ Bind to loopback, restrict hosts and browser origins, validate WebSocket handsha
 
 Stage 5 keeps refresh preferences in each tab and samples independently of those preferences. A separate bounded startup probe reads the optional Intel Vulkan heap. The process control POST requires a confirmed selection, an exact dashboard origin and matching Linux socket ownership for the client and dashboard listener. No interactive terminal is required. The backend checks instance identity and ownership before signalling through a Linux pidfd. The stream and diagnostic tools remain read-only. Application labels accompany each process in the snapshot. A separate same-user POST searches X11 window metadata and MPRIS web hostnames on demand and returns matching process identities with the source type. A title match cannot establish tab-level resource usage or authorize a signal.
 
+The [optional Firefox extension](../firefox-tabs/README.md) renders individual tabs inside a closed shadow root on the local dashboard. A trusted click and browser confirmation initiate an extension-only tab action. The background script checks the sender and revalidates the selected tab. No tab removal route exists in the backend.
+
 ## Local history and alerts
 
 Store aggregates in SQLite under the user's local data directory, outside the checkout. Use a single writer and short transactions. Apply retention to old aggregates. Show gaps when collection stops or storage fails. Evaluate alert duration and cooldown locally, independently of model calls.

@@ -367,3 +367,17 @@ dialog input {
 .toolbar input[type="search"] {
   width: min(100%, 19rem);
 }
+
+#linux-insight-tabs[data-found='true'] ~ .desktop-results,
+#linux-insight-tabs[data-connected='true'] ~ .tab-help {
+  display: none;
+}
+.tab-help {
+  color: var(--muted);
+  font-size: .9rem;
+}
+.tab-help summary {
+  cursor: pointer;
+  padding-block: 10px;
+  color: var(--highlight);
+}

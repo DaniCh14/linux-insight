@@ -121,15 +121,14 @@ export function Processes({
     )
   const desktopMatch = (row: ProcessRow) =>
     matches?.find((hit) => hit.pid === row.pid && hit.start === row.start)
-  const visible = rows
-    .filter((row) => direct(row) || desktopMatch(row))
-    .sort((a, b) => {
-      if (sort === 'name') return (ascending ? 1 : -1) * appName(a).localeCompare(appName(b))
-      const x = a[sort],
-        y = b[sort]
-      if (x === null || y === null) return Number(x === null) - Number(y === null)
-      return (ascending ? 1 : -1) * (x - y)
-    })
+  const hosts = rows.filter((row) => !direct(row) && desktopMatch(row))
+  const visible = rows.filter(direct).sort((a, b) => {
+    if (sort === 'name') return (ascending ? 1 : -1) * appName(a).localeCompare(appName(b))
+    const x = a[sort],
+      y = b[sort]
+    if (x === null || y === null) return Number(x === null) - Number(y === null)
+    return (ascending ? 1 : -1) * (x - y)
+  })
   async function submit() {
     if (!choice || !current || !live || busy) return
     const { row, force } = choice
@@ -160,18 +159,46 @@ export function Processes({
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
-        {term && live && sample.value && (
-          <p className="px-5 pb-3" aria-live="polite">
+        <div id="linux-insight-tabs" data-search={term} />
+        {term && live && sample.value && !hosts.length && (
+          <p className="desktop-results px-5 pb-3" aria-live="polite">
             {matches === undefined
               ? 'Checking windows and media sessions…'
               : matches === null
                 ? 'Desktop search unavailable. Showing application and process matches.'
                 : !visible.length
-                  ? 'No matches. For a browser tab, start playback or open the site in a separate window.'
-                  : visible.some((row) => !direct(row))
-                    ? 'CPU and RAM belong to the host process. Close individual tabs in the browser.'
-                    : null}
+                  ? 'No matching Linux processes or windows.'
+                  : null}
           </p>
+        )}
+        <div className="desktop-results px-5">
+          {hosts.map((row) => (
+            <div key={identity(row)} className="pair">
+              <strong>
+                {desktopMatch(row)?.source === 'media' ? 'Media' : 'Window'} · {query.trim()}
+              </strong>
+              <span>Hosted by {appName(row)}</span>
+            </div>
+          ))}
+        </div>
+        {term && !visible.length && (
+          <details className="tab-help px-5 pb-3">
+            <summary>How to close a Firefox tab</summary>
+            <p>
+              Window and media matches do not identify individual tabs. To see each tab with its own
+              Close tab button, load Linux Insight Tabs in the same Firefox profile.
+            </p>
+            <ol className="list-decimal pl-5">
+              <li>
+                In Firefox open <code>about:debugging#/runtime/this-firefox</code>.
+              </li>
+              <li>
+                Select Load Temporary Add-on and choose <code>firefox-tabs/manifest.json</code> in the
+                Linux Insight project.
+              </li>
+              <li>Reload this dashboard. Temporary add-ons expire when Firefox restarts.</li>
+            </ol>
+          </details>
         )}
         <p className="px-5" aria-live="polite">
           {!sample.value
@@ -184,72 +211,61 @@ export function Processes({
                   ? 'Process no longer available.'
                   : message}
         </p>
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                {(Object.keys(columns) as Sort[]).map((key) => (
-                  <th
-                    key={key}
-                    aria-sort={sort === key ? (ascending ? 'ascending' : 'descending') : 'none'}
-                  >
-                    <button
-                      onClick={() => {
-                        setAscending(sort === key ? !ascending : key === 'name' || key === 'pid')
-                        setSort(key)
-                      }}
+        {!!visible.length && (
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  {(Object.keys(columns) as Sort[]).map((key) => (
+                    <th
+                      key={key}
+                      aria-sort={sort === key ? (ascending ? 'ascending' : 'descending') : 'none'}
                     >
-                      {columns[key]} {sort === key ? (ascending ? '↑' : '↓') : ''}
-                    </button>
-                  </th>
-                ))}
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((row) => {
-                const force = pending === identity(row)
-                const source = direct(row) ? null : desktopMatch(row)?.source
-                const kind = source === 'media' ? 'Media' : 'Window'
-                return (
-                  <tr key={identity(row)}>
-                    <th scope="row">
-                      {source ? (
-                        <>
-                          <span className="fresh">
-                            {kind} · {query.trim()}
-                          </span>
-                          <p>{appName(row)}</p>
-                        </>
-                      ) : (
-                        appName(row)
-                      )}
-                      <p>
-                        {[...new Set([row.name, row.executable])]
-                          .filter((label) => label && label !== appName(row))
-                          .join(' · ')}
-                      </p>
+                      <button
+                        onClick={() => {
+                          setAscending(sort === key ? !ascending : key === 'name' || key === 'pid')
+                          setSort(key)
+                        }}
+                      >
+                        {columns[key]} {sort === key ? (ascending ? '↑' : '↓') : ''}
+                      </button>
                     </th>
-                    <td>{row.pid}</td>
-                    <td>{cpu(row.cpu_percent)}</td>
-                    <td>{bytes(row.rss_bytes)}</td>
-                    <td>
-                      {source ? (
-                        kind + ' match'
-                      ) : row.owned ? (
-                        <button disabled={!live || busy} onClick={() => choose({ row, force })}>
-                          {force ? 'Force stop' : 'End task'}
-                        </button>
-                      ) : (
-                        'Protected'
-                      )}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+                  ))}
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((row) => {
+                  const force = pending === identity(row)
+                  return (
+                    <tr key={identity(row)}>
+                      <th scope="row">
+                        {appName(row)}
+                        <p>
+                          {[...new Set([row.name, row.executable])]
+                            .filter((label) => label && label !== appName(row))
+                            .join(' · ')}
+                        </p>
+                      </th>
+                      <td>{row.pid}</td>
+                      <td>{cpu(row.cpu_percent)}</td>
+                      <td>{bytes(row.rss_bytes)}</td>
+                      <td>
+                        {row.owned ? (
+                          <button disabled={!live || busy} onClick={() => choose({ row, force })}>
+                            {force ? 'Force stop' : 'End task'}
+                          </button>
+                        ) : (
+                          'Protected'
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
       {!term && <Leaders rows={rows} />}
       {choice && current && live && (
