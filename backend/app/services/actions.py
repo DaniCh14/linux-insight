@@ -7,7 +7,7 @@ from threading import Lock
 from time import monotonic
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.collectors import hardware, processes
 
@@ -19,7 +19,6 @@ class Selection(BaseModel):
     name: str = Field(max_length=128)
     action: Literal["end", "force"]
     confirmed: Literal[True]
-    code: SecretStr
 
 
 class Actions:

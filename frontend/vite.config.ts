@@ -6,6 +6,7 @@ const local = {
   host: '127.0.0.1',
   strictPort: true,
   cors: false,
+  headers: { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" },
   proxy: {
     '^/api/v1/metrics$': {
       target: 'http://127.0.0.1:8000',

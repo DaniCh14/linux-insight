@@ -118,9 +118,12 @@ def test_control(monkeypatch):
         "name": "sample",
         "action": "end",
         "confirmed": True,
-        "code": "fixture",
     }
-    with TestClient(create_app("fixture"), base_url="http://127.0.0.1:8000") as client:
+    owner = Mock(return_value=False)
+    monkeypatch.setattr("app.api.main.dashboard_owner", owner)
+    with TestClient(
+        create_app(), base_url="http://127.0.0.1:8000", client=("127.0.0.1", 43210)
+    ) as client:
 
         def send(**kw):
             return client.post(
@@ -134,7 +137,13 @@ def test_control(monkeypatch):
 
         assert client.post(ACTION).status_code == 403
         assert send(confirmed=False) == "invalid"
-        assert send(code="wrong") == "unauthorized"
+        assert (
+            client.post(ACTION, headers={"Origin": "http://example.org"}).status_code
+            == 403
+        )
+        assert send() == "unauthorized"
+        owner.assert_called_once_with(43210, 5173, 8000)
+        owner.return_value = True
         assert send(action="force") == "stale"
         assert send(start=999) == "stale"
         write(path / "status", "Uid: 501 501 501 501")
@@ -235,3 +244,27 @@ def test_process_instance_rates(monkeypatch):
     assert processes.collect_processes(second).value["rows"][0]["cpu_percent"] is None
     (path / "stat").unlink()
     assert processes.collect_processes(second).value["rows"] == []
+
+
+def test_dashboard_owner(tmp_path, monkeypatch):
+    from app.services import local_access
+
+    monkeypatch.setattr(local_access, "TABLES", tmp_path)
+    monkeypatch.setattr(local_access, "os", SimpleNamespace(getuid=lambda: 500))
+    check = local_access.dashboard_owner
+    assert not check(43210, 4173, 8000)
+    listener = "0: 0100007F:104D 00000000:0000 0A 0 0 0 500\n"
+    peer = "1: 0100007F:A8CA 0100007F:1F40 01 0 0 0 500\n"
+    table = tmp_path / "tcp"
+    table.write_text("header\n" + listener + peer)
+    assert check(43210, 4173, 8000)
+    assert not check(43211, 4173, 8000)
+    assert not check(43210, 5173, 8000)
+    assert not check(43210, 4173, 8001)
+    for rows in (
+        listener.replace("500", "501") + peer,
+        listener + peer.replace("500", "501"),
+        "malformed",
+    ):
+        table.write_text("header\n" + rows)
+        assert not check(43210, 4173, 8000)

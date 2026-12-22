@@ -2,7 +2,7 @@
 
 Linux Insight is a local system monitor for a Linux laptop. It shows live measurements, processes and available sensors in a browser. Later releases will add local history, alerts, service and log inspection, and optional conversational diagnostics.
 
-**Stage 5 — Local system monitor.** After environment setup, follow the [backend guide](backend/README.md) to start the API and the [frontend guide](frontend/README.md) to open the React dashboard in a second terminal. Explore live resource charts, storage and network rates, process rankings and hardware in four views. Manual process control requires the code shown in the API terminal. See the [development plan](docs/PLAN.md) for verification results and later stages.
+**Stage 5 — Local system monitor.** After environment setup, follow the [backend guide](backend/README.md) to start the API and the [frontend guide](frontend/README.md) to open the React dashboard in a second terminal. Explore live resource charts, storage and network rates, process rankings and hardware in four views. Confirm process actions directly in the dashboard. The API checks local ownership automatically. See the [development plan](docs/PLAN.md) for verification results and later stages.
 
 ## Check the development environment
 

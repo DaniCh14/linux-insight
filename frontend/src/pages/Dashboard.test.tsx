@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { within, act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Metrics } from '../types/metrics'
 import { append, type History } from '../hooks/useMetrics'
@@ -225,13 +225,20 @@ test('groups apps, sorts individual processes, cancels and separately confirms f
   expect(fetch).not.toHaveBeenCalled()
   for (const action of ['End task', 'Force stop']) {
     fireEvent.click(screen.getByText(action))
-    const code = screen.getByLabelText(/Control code/)
-    fireEvent.change(code, { target: { value: 'test' } })
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.queryByLabelText(/Control code/)).toBeNull()
     await act(async () => {
-      fireEvent.submit(code.closest('form')!)
+      fireEvent.click(dialog.getByRole('button', { name: action }))
     })
   }
   expect(fetch).toHaveBeenCalledTimes(2)
+  expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({
+    pid: 42,
+    start: 100,
+    name: 'Example',
+    action: 'end',
+    confirmed: true,
+  })
   expect(JSON.parse(fetch.mock.calls[1]![1].body).action).toBe('force')
   sockets[0]!.sendSample({ ...next(1), processes: { ...ok, value: { rows: [] } } })
   expect(screen.queryByText('End task')).toBeNull()

@@ -108,6 +108,8 @@ An optional startup worker runs `/usr/bin/vulkaninfo --text` once with a six-sec
 
 ### Manual process control
 
-Start the backend in an interactive terminal as an ordinary user. Its random control code lasts until restart. Keep it private. Without a terminal, the API stays read-only. The dashboard sends a confirmed selection to POST `/api/v1/processes/stop` from the exact Vite development or preview origin. The endpoint accepts at most 1024 bytes of plain-text JSON. It checks the code, latest selection, live process name, start ticks and user IDs, excludes PID 1 and the API process, and requires Linux pidfd support. The code is a local capability. Anyone who obtains it can impersonate the user.
+Run the browser, Vite and backend under the same ordinary Linux account. Confirm each action in the dashboard. The backend can run without a terminal. POST `/api/v1/processes/stop` accepts up to 1024 bytes of plain-text JSON from the exact Vite development or preview origin. The API checks the client connection and dashboard listener against Linux socket owners in `/proc/net/tcp` and `/proc/net/tcp6`. If it cannot verify ownership, it refuses the action. Monitoring remains available.
+
+This trusts the local account. Software running as that user can also send signals directly. The dashboard disallows framing. Before sending a signal through a Linux pidfd, the backend validates the latest selection, live process name, start ticks and user IDs. PID 1 and the API process are protected.
 
 End task sends SIGTERM and waits up to 250 ms. Only a pending request enables a separately confirmed SIGKILL for that instance for 60 seconds. No automatic retries or privileged fallback are available. Exercise the synthetic controls with `uv run --offline --locked pytest -q tests/test_details.py`.

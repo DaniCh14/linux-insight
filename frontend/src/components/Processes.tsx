@@ -52,7 +52,7 @@ function Confirm({
   row: ProcessRow
   force: boolean
   close: () => void
-  submit: (code: string) => void
+  submit: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -66,17 +66,13 @@ function Confirm({
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          submit(String(new FormData(event.currentTarget).get('code')))
+          submit()
         }}
       >
         <h2 id="confirm">
           {title} · {row.name} (PID {row.pid})?
         </h2>
         <p>{force ? 'This immediately kills the process. ' : ''}Unsaved work may be lost.</p>
-        <label>
-          Control code from the API terminal
-          <input name="code" type="password" required autoComplete="off" />
-        </label>
         <div className="flex gap-3">
           <button type="button" onClick={close}>
             Cancel
@@ -106,12 +102,12 @@ export function Processes({ sample, live }: { sample: Metrics['processes']; live
       if (x === null || y === null) return Number(x === null) - Number(y === null)
       return (ascending ? 1 : -1) * (typeof x === 'string' ? x.localeCompare(String(y)) : x - Number(y))
     })
-  async function submit(code: string) {
+  async function submit() {
     if (!choice || !current || !live || busy) return
     const { row, force } = choice
     choose(null)
     setBusy(true)
-    const result = await stop(row, force, code)
+    const result = await stop(row, force)
     setMessage(row.name + ' (PID ' + row.pid + ') · ' + result.message)
     setPending(result.pending && !force ? identity(row) : null)
     setBusy(false)

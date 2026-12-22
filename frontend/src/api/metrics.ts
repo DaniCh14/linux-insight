@@ -20,7 +20,7 @@ export function subscribe(onSample: (sample: Metrics) => void, onDisconnect: () 
 }
 
 const results = {
-  unauthorized: 'Check the control code in the API terminal.',
+  unauthorized: 'Could not verify the local dashboard owner.',
   denied: 'Permission denied.',
   stale: 'Selection changed or confirmation expired.',
   pending: 'Termination pending.',
@@ -30,14 +30,14 @@ const results = {
   invalid: 'Invalid selection.',
 }
 
-export async function stop(row: import('../types/metrics').ProcessRow, force: boolean, code: string) {
+export async function stop(row: import('../types/metrics').ProcessRow, force: boolean) {
   const { name, pid, start } = row
   try {
     const response = await fetch('http://127.0.0.1:8000/api/v1/processes/stop', {
       method: 'POST',
       redirect: 'error',
       signal: AbortSignal.timeout(5000),
-      body: JSON.stringify({ name, pid, start, action: force ? 'force' : 'end', confirmed: true, code }),
+      body: JSON.stringify({ name, pid, start, action: force ? 'force' : 'end', confirmed: true }),
     })
     const { status } = await response.json()
     if (response.ok && typeof status === 'string' && Object.hasOwn(results, status)) {

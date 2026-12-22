@@ -54,7 +54,7 @@ The dashboard connects directly from the two allowed Vite origins to the loopbac
 
 Bind to loopback, restrict hosts and browser origins, validate WebSocket handshakes and enforce local access controls before exposing private data or billable operations. Keep request sizes, history ranges and log results bounded.
 
-Stage 5 keeps refresh preferences in each tab and samples independently of those preferences. A separate bounded startup probe reads the optional Intel Vulkan heap. The process control POST is available only through the manual confirmation workflow with a terminal code. The backend checks instance identity and ownership before signalling through a Linux pidfd. The stream and diagnostic tools remain read-only.
+Stage 5 keeps refresh preferences in each tab and samples independently of those preferences. A separate bounded startup probe reads the optional Intel Vulkan heap. The process control POST requires a confirmed selection, an exact dashboard origin and matching Linux socket ownership for the client and dashboard listener. No interactive terminal is required. The backend checks instance identity and ownership before signalling through a Linux pidfd. The stream and diagnostic tools remain read-only.
 
 ## Local history and alerts
 

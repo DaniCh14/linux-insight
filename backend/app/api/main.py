@@ -1,6 +1,4 @@
 import asyncio
-import secrets
-import sys
 from contextlib import suppress
 
 import uvicorn
@@ -20,6 +18,7 @@ from app.schemas.metrics import (
     Reading,
 )
 from app.services.actions import Actions, Selection
+from app.services.local_access import dashboard_owner
 from app.services.metrics import MetricsService
 
 HOST = "127.0.0.1"
@@ -31,7 +30,7 @@ ACTION = "/api/v1/processes/stop"
 VIEWERS = {"http://127.0.0.1:5173", "http://127.0.0.1:4173"}
 
 
-def create_app(control_code: str | None = None) -> FastAPI:
+def create_app() -> FastAPI:
     actions = Actions()
     service = MetricsService()
     app = FastAPI(
@@ -76,8 +75,13 @@ def create_app(control_code: str | None = None) -> FastAPI:
             selection = Selection.model_validate_json(raw)
         except ValidationError:
             return {"status": "invalid"}
-        if not control_code or not secrets.compare_digest(
-            control_code.encode(), selection.code.get_secret_value().encode()
+        viewer_port = int(request.headers["origin"].rsplit(":", 1)[1])
+        if (
+            not request.client
+            or request.client.host != HOST
+            or not await asyncio.to_thread(
+                dashboard_owner, request.client.port, viewer_port, PORT
+            )
         ):
             return {"status": "unauthorized"}
         sample = service.latest.processes.value
@@ -178,11 +182,8 @@ async def stream(socket: WebSocket, service: MetricsService):
 
 
 if __name__ == "__main__":
-    code = secrets.token_urlsafe(16) if sys.stderr.isatty() else None
-    if code:
-        print(f"Manual process control code: {code}", file=sys.stderr)
     uvicorn.run(
-        create_app(code),
+        create_app(),
         host=HOST,
         port=PORT,
         proxy_headers=False,
