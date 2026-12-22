@@ -325,3 +325,34 @@ test('searches each child, executable and window without offering to kill a tab 
   find('')
   expect(fetch).toHaveBeenCalledTimes(1)
 })
+
+test('deep link finds a background media session even without a window match', async () => {
+  window.history.replaceState(null, '', '/#processes?search=YouTube')
+  try {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue({ ok: true, json: async () => [{ pid: 42, start: 100, source: 'media' }] })
+    vi.stubGlobal('fetch', fetch)
+    const row = {
+      pid: 42,
+      start: 100,
+      owned: true,
+      name: 'browser-bin',
+      application: 'Browser',
+      executable: null,
+      cpu_percent: 1,
+      rss_bytes: 1024,
+    }
+    render(<Dashboard />)
+    sockets[0]!.sendSample({ ...snapshot, processes: { ...ok, value: { rows: [row] } } })
+    await act(async () => vi.advanceTimersByTimeAsync(250))
+    expect(screen.getByText('Media · YouTube')).toBeTruthy()
+    expect(screen.getByText('Browser')).toBeTruthy()
+    expect(screen.queryByText('End task')).toBeNull()
+    expect(screen.queryByText('Top apps by CPU')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Filter processes'), { target: { value: '' } })
+    expect(screen.getByText('End task')).toBeTruthy()
+  } finally {
+    window.history.replaceState(null, '', '/')
+  }
+})

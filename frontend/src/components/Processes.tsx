@@ -94,10 +94,18 @@ function Confirm({
   )
 }
 
-export function Processes({ sample, live }: { sample: Metrics['processes']; live: boolean }) {
+export function Processes({
+  sample,
+  live,
+  initialSearch,
+}: {
+  sample: Metrics['processes']
+  live: boolean
+  initialSearch: string
+}) {
   const [sort, setSort] = useState<Sort>('cpu_percent')
   const [ascending, setAscending] = useState(false)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(initialSearch)
   const [choice, choose] = useState<{ row: ProcessRow; force: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<string | null>(null)
@@ -111,10 +119,10 @@ export function Processes({ sample, live }: { sample: Metrics['processes']; live
     [row.name, row.application, row.executable, String(row.pid)].some((field) =>
       field?.toLowerCase().includes(term),
     )
+  const desktopMatch = (row: ProcessRow) =>
+    matches?.find((hit) => hit.pid === row.pid && hit.start === row.start)
   const visible = rows
-    .filter(
-      (row) => direct(row) || matches?.some((hit) => hit.pid === row.pid && hit.start === row.start),
-    )
+    .filter((row) => direct(row) || desktopMatch(row))
     .sort((a, b) => {
       if (sort === 'name') return (ascending ? 1 : -1) * appName(a).localeCompare(appName(b))
       const x = a[sort],
@@ -139,7 +147,7 @@ export function Processes({ sample, live }: { sample: Metrics['processes']; live
         100% CPU equals one logical CPU. RAM is resident memory. Rankings group matching application
         names. Each process has its own PID. <Timestamp at={sample.measured_at} />
       </p>
-      <Leaders rows={rows} />
+
       <section className="traffic">
         <div className="toolbar">
           <h2>Processes · {visible.length}</h2>
@@ -155,13 +163,13 @@ export function Processes({ sample, live }: { sample: Metrics['processes']; live
         {term && live && sample.value && (
           <p className="px-5 pb-3" aria-live="polite">
             {matches === undefined
-              ? 'Checking window titles…'
+              ? 'Checking windows and media sessions…'
               : matches === null
-                ? 'Window search unavailable. Showing application and process matches.'
+                ? 'Desktop search unavailable. Showing application and process matches.'
                 : !visible.length
-                  ? 'No matches. Background browser tabs may not expose a window title.'
+                  ? 'No matches. For a browser tab, start playback or open the site in a separate window.'
                   : visible.some((row) => !direct(row))
-                    ? 'Window matches identify the host process. Close individual tabs in the browser.'
+                    ? 'CPU and RAM belong to the host process. Close individual tabs in the browser.'
                     : null}
           </p>
         )}
@@ -201,23 +209,33 @@ export function Processes({ sample, live }: { sample: Metrics['processes']; live
             <tbody>
               {visible.map((row) => {
                 const force = pending === identity(row)
+                const source = direct(row) ? null : desktopMatch(row)?.source
+                const kind = source === 'media' ? 'Media' : 'Window'
                 return (
                   <tr key={identity(row)}>
                     <th scope="row">
-                      {appName(row)}
+                      {source ? (
+                        <>
+                          <span className="fresh">
+                            {kind} · {query.trim()}
+                          </span>
+                          <p>{appName(row)}</p>
+                        </>
+                      ) : (
+                        appName(row)
+                      )}
                       <p>
                         {[...new Set([row.name, row.executable])]
                           .filter((label) => label && label !== appName(row))
                           .join(' · ')}
                       </p>
-                      {!direct(row) && <p className="fresh">Window · {query.trim()}</p>}
                     </th>
                     <td>{row.pid}</td>
                     <td>{cpu(row.cpu_percent)}</td>
                     <td>{bytes(row.rss_bytes)}</td>
                     <td>
-                      {!direct(row) ? (
-                        'Window match'
+                      {source ? (
+                        kind + ' match'
                       ) : row.owned ? (
                         <button disabled={!live || busy} onClick={() => choose({ row, force })}>
                           {force ? 'Force stop' : 'End task'}
@@ -233,6 +251,7 @@ export function Processes({ sample, live }: { sample: Metrics['processes']; live
           </table>
         </div>
       </section>
+      {!term && <Leaders rows={rows} />}
       {choice && current && live && (
         <Confirm row={current} force={choice.force} close={() => choose(null)} submit={submit} />
       )}

@@ -4,7 +4,7 @@ from unittest.mock import Mock
 from fastapi.testclient import TestClient
 
 from app.api.main import WINDOWS, create_app
-from app.collectors import applications, processes
+from app.collectors import applications, media, processes
 from app.collectors import hardware as hw
 
 
@@ -72,9 +72,30 @@ def test_window_lookup(monkeypatch):
         owner.return_value = True
         assert search("x" * 129) is None
         run.assert_not_called()
-        assert search(" YOuTUbe ") == [{"pid": 42, "start": 123}]
+        assert search(" YOuTUbe ") == [{"pid": 42, "start": 123, "source": "window"}]
         assert search("host") == []
-        assert search("browser") == [{"pid": 42, "start": 123}]
+        assert search("browser") == [{"pid": 42, "start": 123, "source": "window"}]
         assert "YouTube" not in client.get("/api/v1/metrics").text
         run.side_effect = FileNotFoundError
         assert search("youtube") is None
+        monkeypatch.setattr(media, "_bus", Mock(side_effect=[PLAYERS, METADATA]))
+        assert search("youtube") == [{"pid": 42, "start": 123, "source": "media"}]
+
+
+PLAYERS = [{"name": "org.mpris.MediaPlayer2.example", "connection": ":1.42", "pid": 42}]
+METADATA = {"data": {"xesam:url": {"data": "https://www.youtube.com/watch?v=fixture"}}}
+
+
+def test_background_media_matches_only_the_host(monkeypatch):
+    for query, expected in [("YouTube", {42}), ("fixture", set()), ("watch", set())]:
+        bus = Mock(side_effect=[PLAYERS, METADATA])
+        monkeypatch.setattr(media, "_bus", bus)
+        assert media.matching_media(query) == expected
+        assert bus.call_args.args[2] == ":1.42"
+    for metadata in [
+        None,
+        {},
+        {"data": {"xesam:url": {"data": "file:///youtube.mp4"}}},
+    ]:
+        monkeypatch.setattr(media, "_bus", Mock(side_effect=[PLAYERS, metadata]))
+        assert media.matching_media("youtube") == set()

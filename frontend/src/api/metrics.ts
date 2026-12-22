@@ -50,7 +50,13 @@ export async function stop(row: import('../types/metrics').ProcessRow, force: bo
   return { message: 'Could not verify the outcome. Check the process list.', pending: false }
 }
 
-const windowResults = z.array(z.object({ pid: z.int().positive(), start: z.int().nonnegative() }))
+const windowResults = z.array(
+  z.object({
+    pid: z.int().positive(),
+    start: z.int().nonnegative(),
+    source: z.enum(['window', 'media']).default('window'),
+  }),
+)
 
 export async function windowMatches(query: string, signal: AbortSignal) {
   try {

@@ -58,6 +58,12 @@ class Graphics(Response):
     devices: dict[str, GPU]
 
 
+class DesktopMatch(Response):
+    pid: Bytes
+    start: Bytes
+    source: Literal["window", "media"]
+
+
 class Process(Response):
     application: str | None
     executable: str | None

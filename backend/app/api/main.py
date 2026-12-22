@@ -8,6 +8,8 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from app.collectors.applications import matching_windows
+from app.collectors.media import matching_media
+from app.schemas.details import DesktopMatch
 from app.schemas.metrics import (
     Cpu,
     Disk,
@@ -34,7 +36,7 @@ VIEWERS = {"http://127.0.0.1:5173", "http://127.0.0.1:4173"}
 
 def create_app() -> FastAPI:
     actions = Actions()
-    lookup = asyncio.Lock()
+    lookup = asyncio.Semaphore(4)
     service = MetricsService()
     app = FastAPI(
         title="Linux Insight", docs_url=None, redoc_url=None, lifespan=service.lifespan
@@ -86,7 +88,7 @@ def create_app() -> FastAPI:
         return raw
 
     @app.post(WINDOWS)
-    async def windows(request: Request) -> list[dict[str, int]] | None:
+    async def windows(request: Request) -> list[DesktopMatch] | None:
         raw = await payload(request)
         if not raw or lookup.locked():
             return None
@@ -99,13 +101,18 @@ def create_app() -> FastAPI:
             sample = service.latest.processes.value
             if not sample:
                 return None
-            matches = await asyncio.to_thread(matching_windows, query)
-            if matches is None:
+            windows, media = await asyncio.gather(
+                asyncio.to_thread(matching_windows, query),
+                asyncio.to_thread(matching_media, query),
+            )
+            if windows is None and not media:
                 return None
+            sources = dict.fromkeys(windows or (), "window")
+            sources.update(dict.fromkeys(media or (), "media"))
             return [
-                {"pid": row.pid, "start": row.start}
+                DesktopMatch(pid=row.pid, start=row.start, source=sources[row.pid])
                 for row in sample.rows
-                if row.owned and row.pid in matches
+                if row.owned and row.pid in sources
             ]
 
     @app.post(ACTION)

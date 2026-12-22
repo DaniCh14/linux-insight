@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import {
   Activity,
   LayoutDashboard,
@@ -30,8 +30,24 @@ const palette = {
   Rose: ['#ff98b7', '#b12859'],
 }
 type Color = keyof typeof palette
+function processLink() {
+  const [route, params] = window.location.hash.split('?')
+  if (route !== '#processes') return null
+  return new URLSearchParams(params).get('search')?.slice(0, 128) ?? ''
+}
+
 export function Dashboard() {
-  const [page, go] = useState<keyof typeof pages>('Overview')
+  const [initialSearch, setInitialSearch] = useState(processLink)
+  const [page, go] = useState<keyof typeof pages>(initialSearch === null ? 'Overview' : 'Processes')
+  useEffect(() => {
+    function navigate() {
+      const search = processLink()
+      setInitialSearch(search)
+      go(search === null ? 'Overview' : 'Processes')
+    }
+    window.addEventListener('hashchange', navigate)
+    return () => window.removeEventListener('hashchange', navigate)
+  }, [])
   const [light, setLight] = useState(false)
   const [interval, setInterval] = useState(1)
   const [order, reorder] = useState<Resource[]>([...resources])
@@ -67,7 +83,17 @@ export function Dashboard() {
               <button
                 key={name}
                 aria-current={page === name ? 'page' : undefined}
-                onClick={() => go(name)}
+                onClick={() => {
+                  if (processLink() !== null && name !== 'Processes') {
+                    window.history.replaceState(
+                      null,
+                      '',
+                      window.location.pathname + window.location.search,
+                    )
+                    setInitialSearch(null)
+                  }
+                  go(name)
+                }}
               >
                 <Icon aria-hidden />
                 {name}
@@ -160,7 +186,14 @@ export function Dashboard() {
           </>
         )}
         {data && page === 'Hardware' && <Hardware data={data} />}
-        {data && page === 'Processes' && <Processes sample={data.processes} live={state === 'fresh'} />}
+        {data && page === 'Processes' && (
+          <Processes
+            key={initialSearch}
+            initialSearch={initialSearch ?? ''}
+            sample={data.processes}
+            live={state === 'fresh'}
+          />
+        )}
       </main>
     </div>
   )

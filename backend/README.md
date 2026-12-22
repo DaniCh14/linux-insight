@@ -110,7 +110,9 @@ An optional startup worker runs `/usr/bin/vulkaninfo --text` once with a six-sec
 
 The sampler associates individual processes with desktop entry names using the task name and the executable basename when accessible. Desktop labels refresh every minute. Shared executables can make labels ambiguous. The original task name, PID and start ticks remain authoritative for process actions. No process arguments are collected.
 
-During a search the dashboard can also POST up to 128 characters of plain text to `/api/v1/processes/windows`. The same origin and socket ownership checks as process control apply. A single optional `/usr/bin/wmctrl -lpx` lookup runs at a time with a 350 ms timeout. Window class and title matches return only the matching process IDs and start ticks for the current user. Missing X11 support or a busy lookup returns null. Titles stay out of the metrics stream and are discarded after matching. A browser window usually exposes only its selected tab.
+During a search the dashboard can also POST up to 128 characters of plain text to `/api/v1/processes/windows`. The same origin and socket ownership checks as process control apply. Up to four lookups can run concurrently. Optional X11 lookup uses `/usr/bin/wmctrl -lpx` with a 350 ms timeout. When a search includes a letter and at least two characters, `/usr/bin/busctl` also checks the HTTP(S) hostname reported by MPRIS players on the user bus within a shared 450 ms budget. This can identify a background media session after the window title changes.
+
+Results contain only the matching process IDs, start ticks and source (window or media). The query stays on loopback. The server discards window titles and player metadata. A missing window source without a media match, an unverified caller or a busy lookup returns null. Neither source lists all browser tabs.
 
 ### Manual process control
 
