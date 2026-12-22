@@ -210,7 +210,16 @@ test('groups apps, sorts individual processes, cancels and separately confirms f
   })
   const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ status: 'pending' }) })
   vi.stubGlobal('fetch', fetch)
-  const row = { pid: 42, name: 'Example', cpu_percent: 2, rss_bytes: 1024, start: 100, owned: true }
+  const row = {
+    application: null,
+    executable: null,
+    pid: 42,
+    name: 'Example',
+    cpu_percent: 2,
+    rss_bytes: 1024,
+    start: 100,
+    owned: true,
+  }
   const processes = { ...ok, value: { rows: [row, { ...row, owned: false, pid: 3 }] } }
   render(<Dashboard />)
   sockets[0]!.sendSample({ ...snapshot, processes })
@@ -277,4 +286,42 @@ test('separates integrated memory from dedicated VRAM, health and charge', () =>
   expect(screen.getByText(/Integrated · Uses system RAM/)).toBeTruthy()
   expect(screen.getByText('0 B allocated / Unavailable total')).toBeTruthy()
   expect(screen.getByText('Charge 70.0% · Health 90.0%')).toBeTruthy()
+})
+
+test('searches each child, executable and window without offering to kill a tab host', async () => {
+  const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => [{ pid: 42, start: 100 }] })
+  vi.stubGlobal('fetch', fetch)
+  const row = {
+    pid: 42,
+    name: 'Renderer',
+    application: 'Example Studio',
+    executable: 'long-executable-name',
+    owned: true,
+    start: 100,
+    cpu_percent: 0,
+    rss_bytes: 1024,
+  }
+  const processes = { ...ok, value: { rows: [row, { ...row, pid: 43, name: 'Helper' }] } }
+  render(<Dashboard />)
+  sockets[0]!.sendSample({ ...snapshot, processes })
+  fireEvent.click(screen.getByText('Processes'))
+  const input = screen.getByLabelText('Filter processes')
+  const find = (value: string) => fireEvent.change(input, { target: { value } })
+  for (const label of ['  STUDIO ', 'long-executable']) {
+    find(label)
+    expect(screen.getAllByRole('row')).toHaveLength(3)
+  }
+  find('helper')
+  expect(screen.getAllByRole('row')).toHaveLength(2)
+  expect(screen.getByText('43')).toBeTruthy()
+  find('YouTube')
+  await act(async () => vi.advanceTimersByTimeAsync(250))
+  expect(screen.getByText('Window · YouTube')).toBeTruthy()
+  expect(screen.queryByText('End task')).toBeNull()
+  sockets[0]!.sendSample({ ...next(1), processes: { ...ok, value: { rows: [{ ...row, start: 101 }] } } })
+  expect(screen.queryByText('Window match')).toBeNull()
+  find('42')
+  expect(screen.getByText('End task')).toBeTruthy()
+  find('')
+  expect(fetch).toHaveBeenCalledTimes(1)
 })

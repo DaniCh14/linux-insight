@@ -59,6 +59,8 @@ class Graphics(Response):
 
 
 class Process(Response):
+    application: str | None
+    executable: str | None
     name: str
     pid: Bytes
     start: Bytes

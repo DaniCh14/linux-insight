@@ -89,7 +89,7 @@ The [architecture](../docs/ARCHITECTURE.md) describes the API and ownership of d
 
 ## Hardware and processes
 
-The aggregate GET and WebSocket return these additional timestamped readings. Missing optional fields are null. No command lines, environment variables, serial numbers or device UUIDs are included. Local applications with loopback access can read process names and PIDs.
+The aggregate GET and WebSocket return these additional timestamped readings. Missing optional fields are null. No command lines, environment variables, serial numbers or device UUIDs are included. Local applications with loopback access can read process names, application labels, executable basenames and PIDs.
 
 | Source | Interval | Interpretation |
 | --- | --- | --- |
@@ -105,6 +105,12 @@ The aggregate GET and WebSocket return these additional timestamped readings. Mi
 GPU memory distinguishes dedicated VRAM, shared allocations, resident shared pages and reserved graphics RAM. DRM client totals can miss inaccessible clients and double-count shared buffers. Redacted graphics reservation addresses yield an unknown capacity. Intel integrated graphics are identified by vendor and the conventional integrated PCI function in the absence of reported dedicated capacity.
 
 An optional startup worker runs `/usr/bin/vulkaninfo --text` once with a six-second timeout and keeps only the byte size of a single unambiguous Intel integrated Vulkan heap. The heap is a driver-reported size for Vulkan applications. Actual available memory varies. If the tool is missing, monitoring continues with this field unavailable.
+
+### Application and window search
+
+The sampler associates individual processes with desktop entry names using the task name and the executable basename when accessible. Desktop labels refresh every minute. Shared executables can make labels ambiguous. The original task name, PID and start ticks remain authoritative for process actions. No process arguments are collected.
+
+During a search the dashboard can also POST up to 128 characters of plain text to `/api/v1/processes/windows`. The same origin and socket ownership checks as process control apply. A single optional `/usr/bin/wmctrl -lpx` lookup runs at a time with a 350 ms timeout. Window class and title matches return only the matching process IDs and start ticks for the current user. Missing X11 support or a busy lookup returns null. Titles stay out of the metrics stream and are discarded after matching. A browser window usually exposes only its selected tab.
 
 ### Manual process control
 

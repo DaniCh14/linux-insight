@@ -25,6 +25,8 @@ const number = count.nullable()
 const model = z.string().nullable()
 const name = z.string()
 const processRow = z.object({
+  application: model,
+  executable: model,
   name,
   pid: count,
   start: count,

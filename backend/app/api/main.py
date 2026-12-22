@@ -7,6 +7,7 @@ from fastapi.exceptions import ResponseValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
+from app.collectors.applications import matching_windows
 from app.schemas.metrics import (
     Cpu,
     Disk,
@@ -26,12 +27,14 @@ PORT = 8000
 LOCAL_HOSTS = {f"{HOST}:{PORT}", f"localhost:{PORT}"}
 
 
+WINDOWS = "/api/v1/processes/windows"
 ACTION = "/api/v1/processes/stop"
 VIEWERS = {"http://127.0.0.1:5173", "http://127.0.0.1:4173"}
 
 
 def create_app() -> FastAPI:
     actions = Actions()
+    lookup = asyncio.Lock()
     service = MetricsService()
     app = FastAPI(
         title="Linux Insight", docs_url=None, redoc_url=None, lifespan=service.lifespan
@@ -41,18 +44,20 @@ def create_app() -> FastAPI:
     async def local_only(request: Request, call_next):
         hosts = request.headers.getlist("host")
         origins = request.headers.getlist("origin")
-        manual = request.url.path == ACTION and request.method == "POST"
+        private_post = (
+            request.url.path in {ACTION, WINDOWS} and request.method == "POST"
+        )
         if (
             len(hosts) != 1
             or hosts[0] not in LOCAL_HOSTS
-            or (manual and (len(origins) != 1 or origins[0] not in VIEWERS))
-            or (not manual and origins and origins != [f"http://{hosts[0]}"])
+            or (private_post and (len(origins) != 1 or origins[0] not in VIEWERS))
+            or (not private_post and origins and origins != [f"http://{hosts[0]}"])
         ):
             return JSONResponse({"detail": "forbidden"}, status_code=403)
         if request.url.query:
             return JSONResponse({"detail": "unexpected_query"}, status_code=400)
         response = await call_next(request)
-        if manual:
+        if private_post:
             response.headers["Access-Control-Allow-Origin"] = origins[0]
         response.headers["Cache-Control"] = "no-store"
         return response
@@ -62,27 +67,57 @@ def create_app() -> FastAPI:
     async def internal_error(request: Request, exc: Exception):
         return JSONResponse({"detail": "internal_error"}, status_code=500)
 
-    @app.post(ACTION)
-    async def stop(request: Request) -> dict[str, str]:
+    async def verified(request: Request) -> bool:
+        viewer_port = int(request.headers["origin"].rsplit(":", 1)[1])
+        if not request.client or request.client.host != HOST:
+            return False
+        return await asyncio.to_thread(
+            dashboard_owner, request.client.port, viewer_port, PORT
+        )
+
+    async def payload(request: Request) -> bytearray | None:
         if request.headers.get("content-type", "").split(";")[0] != "text/plain":
-            return {"status": "invalid"}
+            return None
         raw = bytearray()
         async for chunk in request.stream():
             if len(raw) + len(chunk) > 1024:
-                return {"status": "invalid"}
+                return None
             raw.extend(chunk)
+        return raw
+
+    @app.post(WINDOWS)
+    async def windows(request: Request) -> list[dict[str, int]] | None:
+        raw = await payload(request)
+        if not raw or lookup.locked():
+            return None
+        query = raw.decode(errors="replace").strip()
+        if not query or len(query) > 128:
+            return None
+        async with lookup:
+            if not await verified(request):
+                return None
+            sample = service.latest.processes.value
+            if not sample:
+                return None
+            matches = await asyncio.to_thread(matching_windows, query)
+            if matches is None:
+                return None
+            return [
+                {"pid": row.pid, "start": row.start}
+                for row in sample.rows
+                if row.owned and row.pid in matches
+            ]
+
+    @app.post(ACTION)
+    async def stop(request: Request) -> dict[str, str]:
+        raw = await payload(request)
+        if not raw:
+            return {"status": "invalid"}
         try:
             selection = Selection.model_validate_json(raw)
         except ValidationError:
             return {"status": "invalid"}
-        viewer_port = int(request.headers["origin"].rsplit(":", 1)[1])
-        if (
-            not request.client
-            or request.client.host != HOST
-            or not await asyncio.to_thread(
-                dashboard_owner, request.client.port, viewer_port, PORT
-            )
-        ):
+        if not await verified(request):
             return {"status": "unauthorized"}
         sample = service.latest.processes.value
         if not sample:

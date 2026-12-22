@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { metrics, type Metrics } from '../types/metrics'
 
 export function subscribe(onSample: (sample: Metrics) => void, onDisconnect: () => void) {
@@ -47,4 +48,21 @@ export async function stop(row: import('../types/metrics').ProcessRow, force: bo
     /* Never retry a signal automatically. */
   }
   return { message: 'Could not verify the outcome. Check the process list.', pending: false }
+}
+
+const windowResults = z.array(z.object({ pid: z.int().positive(), start: z.int().nonnegative() }))
+
+export async function windowMatches(query: string, signal: AbortSignal) {
+  try {
+    const response = await fetch('http://127.0.0.1:8000/api/v1/processes/windows', {
+      method: 'POST',
+      body: query,
+      redirect: 'error',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(2000)]),
+    })
+    if (response.ok) return windowResults.parse(await response.json())
+  } catch {
+    // Desktop lookup is optional. Local process filtering remains available.
+  }
+  return null
 }

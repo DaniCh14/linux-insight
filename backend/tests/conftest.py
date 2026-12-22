@@ -2,7 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from app.collectors import hardware, vulkan
+from app.collectors import applications, hardware, vulkan
 
 
 @pytest.fixture(autouse=True)
@@ -12,6 +12,7 @@ def synthetic(monkeypatch, tmp_path):
         "run",
         Mock(side_effect=FileNotFoundError),
     )
+    monkeypatch.setattr(applications, "DATA_DIRS", [tmp_path / "data"])
     monkeypatch.setattr(hardware, "SYS", tmp_path / "sys")
     monkeypatch.setattr(hardware, "PROC", tmp_path / "proc")
     monkeypatch.setattr(hardware.psutil, "disk_io_counters", lambda **kwargs: {})

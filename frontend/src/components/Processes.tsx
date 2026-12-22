@@ -1,20 +1,30 @@
 import { useState, useEffect, useRef } from 'react'
+import { useWindowMatches } from '../hooks/useWindowMatches'
 import { stop } from '../api/metrics'
 import type { Metrics, ProcessRow } from '../types/metrics'
 import { bytes, Timestamp, failure } from './Metrics'
 
-const columns = { name: 'Process', pid: 'PID', cpu_percent: 'CPU', rss_bytes: 'RAM' }
+const columns = { name: 'Application / process', pid: 'PID', cpu_percent: 'CPU', rss_bytes: 'RAM' }
 type Sort = keyof typeof columns
 const identity = (row: ProcessRow) => JSON.stringify([row.pid, row.start, row.name])
 const cpu = (value: number | null) => (value === null ? 'Unavailable' : value.toFixed(1) + '%')
 
+function appName(row: ProcessRow) {
+  return row.application || row.name
+}
+
+function processLabel(row: ProcessRow) {
+  return [...new Set([appName(row), row.name, row.executable].filter(Boolean))].join(' · ')
+}
+
 export function Leaders({ rows }: { rows: ProcessRow[] }) {
   const apps = new Map<string, { name: string; cpu_percent: number | null; rss_bytes: number }>()
   for (const row of rows) {
-    const app = apps.get(row.name) ?? { name: row.name, cpu_percent: null, rss_bytes: 0 }
+    const name = appName(row)
+    const app = apps.get(name) ?? { name, cpu_percent: null, rss_bytes: 0 }
     if (row.cpu_percent !== null) app.cpu_percent = (app.cpu_percent ?? 0) + row.cpu_percent
     app.rss_bytes += row.rss_bytes
-    apps.set(row.name, app)
+    apps.set(name, app)
   }
   return (
     <div className="panels">
@@ -70,7 +80,7 @@ function Confirm({
         }}
       >
         <h2 id="confirm">
-          {title} · {row.name} (PID {row.pid})?
+          {title} · {processLabel(row)} (PID {row.pid})?
         </h2>
         <p>{force ? 'This immediately kills the process. ' : ''}Unsaved work may be lost.</p>
         <div className="flex gap-3">
@@ -94,13 +104,23 @@ export function Processes({ sample, live }: { sample: Metrics['processes']; live
   const [message, setMessage] = useState('')
   const rows = sample.value?.rows ?? []
   const current = choice && rows.find((row) => row.owned && identity(row) === identity(choice.row))
+  const term = query.trim().toLowerCase()
+  const matches = useWindowMatches(term, sample.measured_at, live && !!sample.value)
+  const direct = (row: ProcessRow) =>
+    !term ||
+    [row.name, row.application, row.executable, String(row.pid)].some((field) =>
+      field?.toLowerCase().includes(term),
+    )
   const visible = rows
-    .filter((row) => (row.name + ' ' + row.pid).toLowerCase().includes(query.toLowerCase()))
+    .filter(
+      (row) => direct(row) || matches?.some((hit) => hit.pid === row.pid && hit.start === row.start),
+    )
     .sort((a, b) => {
+      if (sort === 'name') return (ascending ? 1 : -1) * appName(a).localeCompare(appName(b))
       const x = a[sort],
         y = b[sort]
       if (x === null || y === null) return Number(x === null) - Number(y === null)
-      return (ascending ? 1 : -1) * (typeof x === 'string' ? x.localeCompare(String(y)) : x - Number(y))
+      return (ascending ? 1 : -1) * (x - y)
     })
   async function submit() {
     if (!choice || !current || !live || busy) return
@@ -116,8 +136,8 @@ export function Processes({ sample, live }: { sample: Metrics['processes']; live
   return (
     <>
       <p>
-        100% CPU equals one logical CPU. RAM is resident memory. Rankings group matching process names.{' '}
-        <Timestamp at={sample.measured_at} />
+        100% CPU equals one logical CPU. RAM is resident memory. Rankings group matching application
+        names. Each process has its own PID. <Timestamp at={sample.measured_at} />
       </p>
       <Leaders rows={rows} />
       <section className="traffic">
@@ -125,11 +145,26 @@ export function Processes({ sample, live }: { sample: Metrics['processes']; live
           <h2>Processes · {visible.length}</h2>
           <input
             aria-label="Filter processes"
-            placeholder="Find name or PID"
+            placeholder="App, process, window or PID"
+            type="search"
+            maxLength={128}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
+        {term && live && sample.value && (
+          <p className="px-5 pb-3" aria-live="polite">
+            {matches === undefined
+              ? 'Checking window titles…'
+              : matches === null
+                ? 'Window search unavailable. Showing application and process matches.'
+                : !visible.length
+                  ? 'No matches. Background browser tabs may not expose a window title.'
+                  : visible.some((row) => !direct(row))
+                    ? 'Window matches identify the host process. Close individual tabs in the browser.'
+                    : null}
+          </p>
+        )}
         <p className="px-5" aria-live="polite">
           {!sample.value
             ? failure(sample.error)
@@ -168,12 +203,22 @@ export function Processes({ sample, live }: { sample: Metrics['processes']; live
                 const force = pending === identity(row)
                 return (
                   <tr key={identity(row)}>
-                    <th>{row.name}</th>
+                    <th scope="row">
+                      {appName(row)}
+                      <p>
+                        {[...new Set([row.name, row.executable])]
+                          .filter((label) => label && label !== appName(row))
+                          .join(' · ')}
+                      </p>
+                      {!direct(row) && <p className="fresh">Window · {query.trim()}</p>}
+                    </th>
                     <td>{row.pid}</td>
                     <td>{cpu(row.cpu_percent)}</td>
                     <td>{bytes(row.rss_bytes)}</td>
                     <td>
-                      {row.owned ? (
+                      {!direct(row) ? (
+                        'Window match'
+                      ) : row.owned ? (
                         <button disabled={!live || busy} onClick={() => choose({ row, force })}>
                           {force ? 'Force stop' : 'End task'}
                         </button>

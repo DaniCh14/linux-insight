@@ -357,3 +357,13 @@ dialog input {
     padding-inline: 4px;
   }
 }
+
+.scroll th:first-child {
+  width: 30%;
+}
+.scroll th p {
+  font-weight: 400;
+}
+.toolbar input[type="search"] {
+  width: min(100%, 19rem);
+}
