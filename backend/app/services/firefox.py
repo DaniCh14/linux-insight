@@ -18,7 +18,7 @@ class Estimate(BaseModel):
 
 class TabSnapshot(BaseModel):
     at: float
-    rows: dict[Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")], Estimate]
+    rows: dict[Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")], list[Estimate]]
 
 
 def firefox_session() -> psutil.Process | None:

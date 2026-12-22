@@ -30,19 +30,21 @@ def estimates(rows, nonce):
         if not title:
             continue
         key = hashlib.sha256((nonce + title).encode()).hexdigest()
-        if key in results:
-            results[key] = None
-            continue
-        results[key] = {
-            "cpu": measure(cpu, "cpu"),
-            "ram": measure(memory, "ram"),
-            "below": cpu.replace(" ", "").replace(",", ".") == "<0.01%",
-        }
+        results.setdefault(key, []).append(
+            {
+                "cpu": measure(cpu, "cpu"),
+                "ram": measure(memory, "ram"),
+                "below": cpu.replace(" ", "").replace(",", ".") == "<0.01%",
+            }
+        )
+    # Retain missing siblings so the client can check group size and coverage.
     return {
-        key: value
-        for key, value in results.items()
-        if value
-        and (value["cpu"] is not None or value["ram"] is not None or value["below"])
+        key: readings
+        for key, readings in results.items()
+        if any(
+            value["cpu"] is not None or value["ram"] is not None or value["below"]
+            for value in readings
+        )
     }
 
 

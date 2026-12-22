@@ -229,7 +229,7 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
           t,
           linked.get(t.id)?.pid,
           counts.get(linked.get(t.id)?.pid),
-          estimates.has(t.id),
+          estimates.get(t.id)?.count,
         ]),
         !!processes,
       ])
@@ -258,13 +258,21 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
                 ' · Tab ' +
                 tab.id +
                 (tab.audible ? ' · Playing audio' : '') +
-                (tab.discarded ? ' · Unloaded' : ''),
+                (tab.discarded ? ' · Unloaded · No readings' : ''),
             ),
           )
           row.append(detail)
           const process = linked.get(tab.id)
           if (!process && estimates.has(tab.id)) {
-            detail.append(element('p', 'Firefox estimate'))
+            const count = estimates.get(tab.id).count
+            detail.append(
+              element(
+                'p',
+                count > 1
+                  ? 'Per-tab range · ' + count + ' loaded tabs with this title'
+                  : 'Firefox estimate',
+              ),
+            )
           }
           if (process && counts.get(process.pid) > 1) {
             detail.append(element('p', 'Shared PID · ' + counts.get(process.pid) + ' linked tabs'))

@@ -4,7 +4,7 @@ from app.collectors.firefox import estimates
 from app.services.firefox import firefox_session, read_tabs
 
 
-def test_only_unique_titles_with_readings_are_returned():
+def test_title_groups_keep_individual_readings_and_exclude_empty_groups():
     data = estimates(
         [
             ("Same", "1MB", "idle"),
@@ -21,9 +21,13 @@ def test_only_unique_titles_with_readings_are_returned():
         return hashlib.sha256(("salt" + title).encode()).hexdigest()
 
     assert data == {
-        key("Example"): {"ram": 1610612736, "cpu": 2.5, "below": False},
-        key("Small"): {"ram": 4096, "cpu": None, "below": True},
-        key("Quiet"): {"ram": None, "cpu": 0, "below": False},
+        key("Same"): [
+            {"ram": 1048576, "cpu": 0, "below": False},
+            {"ram": 2097152, "cpu": 1, "below": False},
+        ],
+        key("Example"): [{"ram": 1610612736, "cpu": 2.5, "below": False}],
+        key("Small"): [{"ram": 4096, "cpu": None, "below": True}],
+        key("Quiet"): [{"ram": None, "cpu": 0, "below": False}],
     }
 
 

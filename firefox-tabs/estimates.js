@@ -14,36 +14,55 @@ async function fetchEstimates() {
   return data ? { ...data, nonce } : null
 }
 
+function formatRam(ram) {
+  if (ram >= 2 ** 30) return (ram / 2 ** 30).toFixed(1) + ' GiB'
+  if (ram >= 2 ** 20) return Math.round(ram / 2 ** 20) + ' MiB'
+  if (ram >= 1024) return Math.round(ram / 1024) + ' KiB'
+  return ram + ' B'
+}
+
+// Firefox sorts its rows by usage. Never pair duplicate titles by row index.
+function bounds(values, format) {
+  if (values.some((value) => value == null)) return { sort: null, label: '—' }
+  const low = Math.min(...values)
+  const high = Math.max(...values)
+  return { sort: high, label: low === high ? format(low) : format(low) + ' – ' + format(high) }
+}
+
 async function matchEstimates(tabs, sample) {
   const matched = new Map()
   if (!sample || Math.abs(Date.now() - sample.at * 1000) > 8000) return matched
   const titles = new Map()
   for (const tab of tabs) {
-    titles.set(tab.title, titles.has(tab.title) ? null : tab)
+    if (tab.discarded) continue
+    if (!titles.has(tab.title)) titles.set(tab.title, [])
+    titles.get(tab.title).push(tab)
   }
   await Promise.all(
-    Array.from(titles.values(), async (tab) => {
-      if (!tab || tab.discarded) return
-      const input = new TextEncoder().encode(sample.nonce + tab.title)
+    Array.from(titles, async ([title, group]) => {
+      if (group.some((tab) => tab.site !== group[0].site)) return
+      const input = new TextEncoder().encode(sample.nonce + title)
       const key = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', input)))
-      const row = sample.rows[key]
-      if (!row) return
-      const { cpu, ram, below } = row
-      matched.set(tab.id, {
-        cpu: below ? 0.005 : cpu,
-        ram,
-        cpuLabel: below ? '< 0.01%' : cpu == null ? '—' : cpu.toFixed(2) + '%',
-        ramLabel:
-          ram == null
-            ? '—'
-            : ram >= 2 ** 30
-              ? (ram / 2 ** 30).toFixed(1) + ' GiB'
-              : ram >= 2 ** 20
-                ? Math.round(ram / 2 ** 20) + ' MiB'
-                : ram >= 1024
-                  ? Math.round(ram / 1024) + ' KiB'
-                  : ram + ' B',
-      })
+      const rows = sample.rows[key]
+      if (!Array.isArray(rows) || rows.length !== group.length) return
+      const cpu = bounds(
+        rows.map((row) => (row.below ? 0.005 : row.cpu)),
+        (value) => (value === 0.005 ? '< 0.01%' : value.toFixed(2) + '%'),
+      )
+      const ram = bounds(
+        rows.map((row) => row.ram),
+        formatRam,
+      )
+      if (cpu.sort == null && ram.sort == null) return
+      for (const tab of group) {
+        matched.set(tab.id, {
+          cpu: cpu.sort,
+          ram: ram.sort,
+          cpuLabel: cpu.label,
+          ramLabel: ram.label,
+          count: group.length,
+        })
+      }
     }),
   )
   return matched
