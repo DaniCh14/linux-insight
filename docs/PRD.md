@@ -31,6 +31,17 @@ The initial target is one Linux Mint laptop and one local user. The interface de
 
 - Show dedicated video memory (VRAM) usage and total capacity when reported. Label GPU use of shared system RAM separately. Never substitute total system RAM for VRAM capacity.
 - Show battery health separately from current charge. Estimate retained capacity as 100 × full-charge capacity / design capacity using values from the same battery in matching units. Show the estimate as unavailable if either reading is missing, the units are incompatible or the design capacity is zero.
+- Identify CPU, GPU, memory, storage and network hardware without exposing serial numbers or private identifiers. Display system uptime and per-logical-CPU utilization and frequency. Label the scope of reported frequencies when hardware shares a clock.
+- Discover temperature and fan sensors dynamically. Show temperatures in °C and fan speeds in RPM. Distinguish a stopped fan from a missing reading.
+- Calculate per-device SSD read and write throughput in bytes per second from counter deltas and elapsed monotonic time. Keep filesystem capacity separate.
+- Show receive and transmit rates per interface and the reported link speed in bits per second. Interface traffic can include local transfers. Keep monitoring offline and avoid external speed tests.
+
+## Dashboard and controls (R4, stage 5)
+
+- Provide sidebar navigation with labeled icons, light and dark themes, adjustable colors per resource and panels that users can reorder with a pointer or keyboard. Keep values and status understandable without color.
+- Expand live charts and expose each point's timestamp, value and unit on hover and keyboard focus. Preserve bounded history and mark missing measurements.
+- Let each viewer choose the dashboard update interval independently. Retain the one-second default for core metrics, preserve source timestamps and keep one backend sampler across viewers.
+- Show the applications using the most CPU and RAM. Keep individual process identities available for the confirmed actions in R2.
 
 ## Operating limits
 

@@ -38,8 +38,10 @@ section {
 h2 svg { color: var(--accent); width: 21px; }
 .reading { margin: 18px 0 12px; font-size: 2.5rem; font-weight: 600; letter-spacing: -.04em; }
 small { font-size: 1.4rem; margin-left: 4px; }
-.track { background: #354155; border-radius: 6px; overflow: hidden; }
-.track div { height: 6px; background: var(--accent); }
+.trend {
+  background: repeating-linear-gradient(#354155 0 1px, transparent 1px 50%);
+  border-bottom: 1px solid #354155;
+}
 .card p { margin: 14px 0 6px; }
 time { font: 0.75rem ui-monospace, monospace; }
 .traffic { margin-top: 24px; }

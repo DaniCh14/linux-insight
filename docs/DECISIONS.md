@@ -36,3 +36,10 @@ The [delivery plan](PLAN.md) tracks implementation and verification. When a deci
 | D18 | Read on demand and share CPU and network baselines across routes within one application | Every request can advance the baseline. Stage 4 will introduce a common sampling cadence |
 | D19 | Return HTTP 200 for a valid measurement report with source errors and validate each reading separately | Clients inspect each source for availability. The health endpoint reports server liveness only |
 | D20 | Refine D11 by using one branch per approved stage, starting from an up-to-date `main` | Keep related work together and use atomic Conventional Commits for individual changes. Publication and merge still require explicit approval |
+
+## Stage 4 — Live monitoring
+
+| ID | Choice and context | Trade-off and consequence |
+| --- | --- | --- |
+| D21 | Supersede D18 with a per-process sampler and a single latest snapshot for HTTP and WebSocket clients | Clients share the same intervals and baselines. Slow readers can skip updates. Collection continues while the API runs without viewers |
+| D22 | Connect directly from the two loopback Vite origins and retain up to 60 chart entries per dashboard | Recovery needs no replay endpoint. Interruptions appear as gaps and reloading clears history |

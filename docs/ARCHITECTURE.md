@@ -35,11 +35,7 @@ Add each directory when its first concrete file is needed. Collectors are indepe
 
 Stage 1 exposes Python functions in `backend/app/collectors/`. Each read returns a [timestamped sample](../backend/app/collectors/sample.py) with a value or a source error. Callers pass the previous CPU and network samples to compute the next percentages and rates. A missing baseline affects the derived fields while the current counters remain available. The [backend guide](../backend/README.md) documents the contract and a runnable example.
 
-Stage 2 runs synchronous service methods in FastAPI's worker pool on demand. One service per app holds the latest CPU and network samples with separate locks for each read and update. The HTTP models preserve individual UTC timestamps and source errors and omit internal monotonic clock readings. Health checks bypass collection.
-
-Stage 3 uses a single React hook to request the aggregate metrics route on mount and manual refresh. Vite development and preview servers bind to IPv4 loopback and proxy only that path to the API. The client validates the response, keeps the latest snapshot in memory and requests one additional reading after a second if rates need a baseline. Each request times out after five seconds. Failed refreshes leave the previous snapshot visible as stale.
-
-Starting in stage 4, one backend process owns the sampler. Start and stop it with the application's lifetime. Each source produces a timestamped measurement with explicit units and availability. Use elapsed monotonic time for rate calculations and UTC timestamps for display and storage.
+Stage 4 replaces the request-driven sampler and manual dashboard refresh. Each FastAPI process owns one sampler for its lifetime. A monotonic schedule drives concurrent worker reads. Each source produces a timestamped measurement with explicit units and availability. The backend validates individual sources before publishing one complete snapshot. HTTP readers and WebSocket clients share it. Health checks bypass collection. Use elapsed monotonic time for rate calculations and UTC timestamps for display and storage.
 
 | Data | Initial interval |
 | --- | --- |
@@ -52,7 +48,9 @@ Starting in stage 4, one backend process owns the sampler. Start and stop it wit
 
 A rate needs a baseline and a later sample. Report warm-up and counter resets explicitly. Preserve the age of slower metrics when combining readings. Keep slow work off the API event loop. A failed source affects only its own fields.
 
-The first HTTP routes are `GET /api/v1/health`, `GET /api/v1/metrics` and individual metric routes under `/api/v1/metrics/` for `cpu`, `memory`, `disk` and `network`. Stage 4 adds live updates. Send the most recent snapshot to new clients and bound pending updates for slow consumers. Reconnect with backoff and refresh stale data.
+The first HTTP routes are `GET /api/v1/health`, `GET /api/v1/metrics` and individual metric routes under `/api/v1/metrics/` for `cpu`, `memory`, `disk` and `network`. The read-only WebSocket at `/api/v1/metrics/live` sends the current snapshot upon connection. Each sender waits on a shared change event and picks up the newest snapshot after sending, without a per-client backlog.
+
+The dashboard connects directly from the two allowed Vite origins to the loopback WebSocket. A single hook manages validation through the API client, stale detection, exponential reconnect delays and up to 60 in-memory entries for Recharts. The [frontend guide](../frontend/README.md) explains the gap rules. The [backend guide](../backend/README.md) describes transport and worker limits.
 
 Bind to loopback, restrict hosts and browser origins, validate WebSocket handshakes and enforce local access controls before exposing private data or billable operations. Keep request sizes, history ranges and log results bounded.
 

@@ -1,11 +1,15 @@
+import asyncio
+from contextlib import ExitStack
 from datetime import UTC, datetime
+from functools import partial
 from types import SimpleNamespace
 
 import psutil
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
-from app.api.main import create_app
+from app.api.main import create_app, stream
 from app.collectors import cpu, network
 from app.collectors.disk import DiskUsage
 from app.collectors.memory import Memory
@@ -15,10 +19,43 @@ from app.services import metrics
 BASE = "http://127.0.0.1:8000"
 METRICS = "/api/v1/metrics"
 HEALTH = "/api/v1/health"
+LIVE = "ws://127.0.0.1:8000/api/v1/metrics/live"
+ORIGIN = {"Origin": "http://127.0.0.1:5173"}
+
+
+@pytest.fixture(autouse=True)
+def sources(monkeypatch):
+    monkeypatch.setattr(
+        psutil,
+        "cpu_times",
+        lambda: SimpleNamespace(
+            user=1, idle=1, nice=0, system=0, irq=0, softirq=0, steal=0, iowait=0
+        ),
+    )
+    monkeypatch.setattr(psutil, "net_io_counters", lambda **kw: {})
+    monkeypatch.setattr(
+        psutil, "virtual_memory", lambda: SimpleNamespace(total=100, available=50)
+    )
+    monkeypatch.setattr(psutil, "swap_memory", lambda: SimpleNamespace(total=0, free=0))
+    monkeypatch.setattr(
+        psutil, "disk_usage", lambda path: SimpleNamespace(total=100, used=50, free=45)
+    )
 
 
 @pytest.fixture
-def client():
+def service(monkeypatch):
+    instance = metrics.MetricsService()
+
+    async def pause(start):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(instance, "_run", pause)
+    monkeypatch.setattr("app.api.main.MetricsService", lambda: instance)
+    return instance
+
+
+@pytest.fixture
+def client(service):
     with TestClient(
         create_app(), base_url=BASE, raise_server_exceptions=False
     ) as client:
@@ -39,7 +76,7 @@ def test_contract(client):
             assert model["$ref"].split("/")[-1] in spec["components"]["schemas"]
 
 
-def test_rates_across_routes(client, monkeypatch):
+def test_rates_across_routes(client, service, monkeypatch):
     times = iter([1, 3, 5])
     ticks = iter([(1, 1), (1, 3), (2, 4)])
 
@@ -60,6 +97,9 @@ def test_rates_across_routes(client, monkeypatch):
         lambda **kw: {"test": SimpleNamespace(bytes_recv=next(packets), bytes_sent=0)},
     )
 
+    service.cpu.previous = service.network.previous = None
+    tick = partial(service.sample, refresh_disk=False)
+    client.portal.call(tick)
     first = client.get(METRICS).json()
     assert first["cpu"]["value"]["status"] == "warming_up"
     assert first["cpu"]["value"]["usage_percent"] is None
@@ -68,10 +108,12 @@ def test_rates_across_routes(client, monkeypatch):
     assert interface["received_bytes_per_second"] is None
     assert "monotonic_seconds" not in first["network"]["value"]
 
+    client.portal.call(tick)
     processor = client.get(f"{METRICS}/cpu").json()["value"]
     assert processor["status"] == "ok" and processor["usage_percent"] == 0
     interface = client.get(f"{METRICS}/network").json()["value"]["interfaces"]["test"]
     assert interface["status"] == "ok" and interface["received_bytes_per_second"] == 0
+    client.portal.call(tick)
     last = client.get(METRICS).json()
     assert last["cpu"]["value"]["usage_percent"] == 50
     assert (
@@ -79,7 +121,7 @@ def test_rates_across_routes(client, monkeypatch):
     )
 
 
-def test_partial_results(client, monkeypatch):
+def test_partial_results(request, monkeypatch):
     def denied():
         raise PermissionError("/private/path")
 
@@ -94,6 +136,7 @@ def test_partial_results(client, monkeypatch):
         "collect_disk",
         lambda: Sample(datetime(2026, 1, 2, tzinfo=UTC), DiskUsage(100, 50, 45)),
     )
+    client = request.getfixturevalue("client")
     response = client.get(METRICS)
     assert response.status_code == 200 and "/private" not in response.text
     data = response.json()
@@ -110,13 +153,14 @@ def test_partial_results(client, monkeypatch):
     assert data["disk"]["value"]["available_bytes"] == 45
 
 
-def test_invalid_output(client, monkeypatch):
+def test_invalid_output(request, monkeypatch):
     monkeypatch.setattr(
         metrics, "collect_disk", lambda: Sample(datetime.now(UTC), DiskUsage(-1, 0, 0))
     )
+    client = request.getfixturevalue("client")
     response = client.get(f"{METRICS}/disk")
-    assert response.status_code == 500
-    assert response.json() == {"detail": "internal_error"}
+    assert response.status_code == 200
+    assert response.json()["error"] == "unavailable"
 
 
 @pytest.mark.parametrize(
@@ -136,3 +180,150 @@ def test_local_access(client, headers):
 def test_same_origin_and_no_parameters(client):
     assert client.get(HEALTH, headers={"Origin": BASE}).status_code == 200
     assert client.get(f"{METRICS}/disk?path=/tmp").status_code == 400
+
+
+def test_shared_updates_and_shutdown(client, service):
+    with (
+        client.websocket_connect(LIVE, headers=ORIGIN.copy()) as first,
+        client.websocket_connect(LIVE, headers={"Origin": BASE}) as second,
+    ):
+        initial = client.get(METRICS).json()
+        assert initial == first.receive_json() == second.receive_json()
+        assert service.clients == 2
+        client.portal.call(partial(service.sample, refresh_disk=False))
+        updated = first.receive_json()
+        assert updated == second.receive_json() == client.get(METRICS).json()
+        assert updated["cpu"] != initial["cpu"]
+        assert updated["disk"] == initial["disk"]
+        assert updated["network"] == client.get(METRICS + "/network").json()
+    assert service.clients == 0
+
+
+@pytest.mark.parametrize(
+    "url,headers",
+    [
+        (LIVE, {}),
+        (LIVE, {"Origin": "null"}),
+        (LIVE, {"Origin": "http://example.org"}),
+        (LIVE, {**ORIGIN, "Host": "example.org"}),
+        (LIVE + "?path=x", ORIGIN),
+    ],
+)
+def test_reject_stream(client, service, url, headers):
+    with (
+        pytest.raises(WebSocketDisconnect),
+        client.websocket_connect(url, headers=headers.copy()),
+    ):
+        pytest.fail("unexpected acceptance")
+    assert service.clients == 0
+
+
+def test_read_only_and_limit(client, service):
+    with ExitStack() as stack:
+        for _ in range(16):
+            connection = stack.enter_context(
+                client.websocket_connect(LIVE, headers=ORIGIN.copy())
+            )
+            connection.receive_json()
+        with pytest.raises(WebSocketDisconnect):
+            stack.enter_context(client.websocket_connect(LIVE, headers=ORIGIN.copy()))
+        connection.send_text("unexpected")
+        assert connection.receive()["code"] == 1008
+    assert service.clients == 0
+
+
+def test_scheduler_and_disk_interval(monkeypatch):
+    async def check():
+        sampler = metrics.MetricsService()
+        now = 0
+        calls = []
+
+        async def sample(*, refresh_disk):
+            nonlocal now
+            calls.append(refresh_disk)
+            now += 0.1
+            if len(calls) == 31:
+                raise asyncio.CancelledError
+
+        async def sleep(delay):
+            nonlocal now
+            now += delay
+
+        monkeypatch.setattr(sampler, "sample", sample)
+        monkeypatch.setattr(
+            metrics,
+            "asyncio",
+            SimpleNamespace(
+                sleep=sleep, get_running_loop=lambda: SimpleNamespace(time=lambda: now)
+            ),
+        )
+        with pytest.raises(asyncio.CancelledError):
+            await sampler._run(0)
+        assert calls == [False] * 29 + [True, False]
+        assert now == pytest.approx(31.1)
+
+    asyncio.run(check())
+
+
+def test_slow_source_does_not_accumulate_workers(monkeypatch):
+    from threading import Event
+
+    release = Event()
+    calls = []
+
+    def slow():
+        calls.append(1)
+        release.wait(5)
+        return Sample(datetime.now(UTC), Memory(100, 20))
+
+    async def check():
+        monkeypatch.setattr(metrics, "collect_memory", slow)
+        sampler = metrics.MetricsService()
+        try:
+            await sampler.sample(refresh_disk=True)
+            await sampler.sample(refresh_disk=False)
+            assert calls == [1]
+            assert sampler.latest.memory.ram.error == "unavailable"
+            assert sampler.latest.memory.swap.error is None
+        finally:
+            release.set()
+        await sampler.ram.pending
+        await sampler.sample(refresh_disk=False)
+        assert sampler.latest.memory.ram.value.available_bytes == 20
+
+    asyncio.run(check())
+
+
+def test_slow_stream_skips_superseded_updates():
+    async def check():
+        sampler = metrics.MetricsService()
+        await sampler.sample(refresh_disk=True)
+        sent = []
+        blocked = asyncio.Event()
+        resume = asyncio.Event()
+        disconnected = asyncio.Event()
+
+        async def send_text(payload):
+            sent.append(payload)
+            if len(sent) == 1:
+                blocked.set()
+                await resume.wait()
+            else:
+                disconnected.set()
+
+        async def receive():
+            await disconnected.wait()
+            return {"type": "websocket.disconnect"}
+
+        socket = SimpleNamespace(send_text=send_text, receive=receive)
+        async with asyncio.timeout(3):
+            task = asyncio.create_task(stream(socket, sampler))
+            await blocked.wait()
+            initial = sampler.latest.model_dump_json()
+            for _ in range(3):
+                await sampler.sample(refresh_disk=False)
+            resume.set()
+            await task
+        assert sent == [initial, sampler.latest.model_dump_json()]
+
+    asyncio.run(check())

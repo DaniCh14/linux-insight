@@ -1,5 +1,8 @@
+import asyncio
+from contextlib import suppress
+
 import uvicorn
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import ResponseValidationError
 from fastapi.responses import JSONResponse
 
@@ -21,8 +24,10 @@ LOCAL_HOSTS = {f"{HOST}:{PORT}", f"localhost:{PORT}"}
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Linux Insight", docs_url=None, redoc_url=None)
     service = MetricsService()
+    app = FastAPI(
+        title="Linux Insight", docs_url=None, redoc_url=None, lifespan=service.lifespan
+    )
 
     @app.middleware("http")
     async def local_only(request: Request, call_next):
@@ -50,17 +55,94 @@ def create_app() -> FastAPI:
         return Health()
 
     metrics = "/api/v1/metrics"
-    app.get(metrics, response_model=Metrics)(service.snapshot)
-    app.get(f"{metrics}/cpu", response_model=Reading[Cpu] | Failure)(service.cpu)
-    app.get(f"{metrics}/memory", response_model=Memory)(service.memory)
-    app.get(f"{metrics}/disk", response_model=Reading[Disk] | Failure)(service.disk)
-    app.get(f"{metrics}/network", response_model=Reading[Network] | Failure)(
-        service.network
-    )
+
+    @app.get(metrics)
+    async def snapshot() -> Metrics:
+        return service.latest
+
+    @app.get(f"{metrics}/cpu")
+    async def cpu() -> Reading[Cpu] | Failure:
+        return service.latest.cpu
+
+    @app.get(f"{metrics}/memory")
+    async def memory() -> Memory:
+        return service.latest.memory
+
+    @app.get(f"{metrics}/disk")
+    async def disk() -> Reading[Disk] | Failure:
+        return service.latest.disk
+
+    @app.get(f"{metrics}/network")
+    async def network() -> Reading[Network] | Failure:
+        return service.latest.network
+
+    @app.websocket(f"{metrics}/live")
+    async def live(socket: WebSocket):
+        hosts = socket.headers.getlist("host")
+        origins = socket.headers.getlist("origin")
+        if (
+            len(hosts) != 1
+            or hosts[0] not in LOCAL_HOSTS
+            or len(origins) != 1
+            or origins[0]
+            not in {
+                f"http://{hosts[0]}",
+                "http://127.0.0.1:5173",
+                "http://127.0.0.1:4173",
+            }
+            or socket.scope["query_string"]
+            or service.clients >= 16
+        ):
+            await socket.close(code=1008)
+            return
+        service.clients += 1
+        try:
+            await socket.accept()
+            await stream(socket, service)
+        finally:
+            service.clients -= 1
+
     return app
+
+
+async def stream(socket: WebSocket, service: MetricsService):
+    # This stream is send-only. Listen for disconnects even between ticks.
+    incoming = asyncio.create_task(socket.receive())
+    try:
+        while not incoming.done():
+            changed = service.changed
+            async with asyncio.timeout(5):
+                await socket.send_text(service.latest.model_dump_json())
+            update = asyncio.create_task(changed.wait())
+            try:
+                await asyncio.wait(
+                    (incoming, update), return_when=asyncio.FIRST_COMPLETED
+                )
+            finally:
+                update.cancel()
+        if incoming.result()["type"] == "websocket.receive":
+            async with asyncio.timeout(5):
+                await socket.close(code=1008)
+    except TimeoutError:
+        # The transport may also be blocked during the closing handshake.
+        with suppress(TimeoutError, WebSocketDisconnect, RuntimeError):
+            async with asyncio.timeout(1):
+                await socket.close(code=1013)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        incoming.cancel()
+        await asyncio.gather(incoming, return_exceptions=True)
 
 
 if __name__ == "__main__":
     uvicorn.run(
-        create_app(), host=HOST, port=PORT, proxy_headers=False, access_log=False
+        create_app(),
+        host=HOST,
+        port=PORT,
+        proxy_headers=False,
+        access_log=False,
+        ws="websockets-sansio",
+        ws_max_size=1024,
+        ws_max_queue=1,
     )

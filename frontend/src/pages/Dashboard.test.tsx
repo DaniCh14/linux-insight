@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Metrics } from '../types/metrics'
+import { append, type History } from '../hooks/useMetrics'
 import { Dashboard } from './Dashboard'
 
 const measured_at = '2026-01-01T10:20:30Z'
@@ -18,17 +19,41 @@ const snapshot: Metrics = {
   } } },
 }
 
+const sockets: Socket[] = []
+class Socket {
+  onmessage?: (message: { data: string }) => void
+  onclose?: () => void
+  close = vi.fn()
+  constructor() {
+    sockets.push(this)
+  }
+  sendSample(value: unknown) {
+    act(() => this.onmessage?.({ data: JSON.stringify(value) }))
+  }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  sockets.length = 0
+  vi.stubGlobal('WebSocket', Socket)
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  })
+})
+
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
-test('loads a snapshot, preserving zeros, reserved disk space and UTC times', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(snapshot)))
+test('loads a snapshot, preserving zeros, reserved disk space and UTC times', () => {
   render(<Dashboard />)
   expect(screen.getByText('Loading measurements…')).toBeTruthy()
-  await screen.findByText('Snapshot ready')
+  sockets[0]!.sendSample(snapshot)
+  expect(screen.getByText(/Live ·/)).toBeTruthy()
   for (const text of ['0.0', '1 KiB of 4 KiB used', 'No capacity configured',
     '512 B of 1 KiB used', 'test0', '1 KiB/s', '0 B/s']) {
     expect(screen.getByText(text)).toBeTruthy()
@@ -36,53 +61,82 @@ test('loads a snapshot, preserving zeros, reserved disk space and UTC times', as
   expect(screen.getAllByText('10:20:30 UTC')).toHaveLength(5)
 })
 
-test('isolates failed sources and explains missing rates', async () => {
+test('isolates failed sources and explains missing rates', () => {
   const partial = structuredClone(snapshot)
   partial.memory.swap = { measured_at, value: null, error: 'access_denied' }
   partial.disk = { measured_at, value: null, error: 'unavailable' }
   Object.assign(partial.cpu.value!, { status: 'counter_reset', usage_percent: null })
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(partial)))
   render(<Dashboard />)
-  await screen.findByText('Access denied')
+  sockets[0]!.sendSample(partial)
+  expect(screen.getByText('Access denied')).toBeTruthy()
   expect(screen.getByText('Unavailable')).toBeTruthy()
   expect(screen.getByText('Counter reset')).toBeTruthy()
   expect(screen.getByText('test0')).toBeTruthy()
 })
 
-test('retries after disconnection and keeps stale data on invalid responses', async () => {
-  const fetchMock = vi.fn().mockRejectedValueOnce(new Error())
-    .mockResolvedValueOnce(Response.json(snapshot)).mockResolvedValueOnce(Response.json({}))
-  vi.stubGlobal('fetch', fetchMock)
+function advance(ms: number) {
+  act(() => { vi.advanceTimersByTime(ms) })
+}
+
+function next(second: number) {
+  const sample = structuredClone(snapshot)
+  sample.cpu.measured_at = new Date(Date.parse(measured_at) + second * 1000).toISOString()
+  return sample
+}
+
+test('retries automatically with backoff and displays gaps after invalid data', () => {
   render(<Dashboard />)
-  fireEvent.click(await screen.findByText('Retry'))
-  await screen.findByText('Snapshot ready')
-  fireEvent.click(screen.getByText('Refresh'))
-  await screen.findByText('Disconnected · Showing stale data')
+  act(() => sockets[0]!.onclose?.())
+  expect(screen.getByText(/Local API unavailable/)).toBeTruthy()
+  advance(1000)
+  act(() => sockets[1]!.onclose?.())
+  advance(1999)
+  expect(sockets).toHaveLength(2)
+  advance(1)
+  sockets[2]!.sendSample(snapshot)
+  sockets[2]!.sendSample({})
+  expect(screen.getByText(/Showing stale data/)).toBeTruthy()
   expect(screen.getByText('test0')).toBeTruthy()
+  advance(1000)
+  sockets[3]!.sendSample(next(1))
+  expect(screen.getByText(/Live ·/)).toBeTruthy()
+  expect(screen.getByRole('img', { name: /CPU usage.*0.0, gap, 0.0/ })).toBeTruthy()
 })
 
-test('takes one follow-up reading for warm-up and marks aging data stale', async () => {
-  vi.useFakeTimers()
+test('reports warm-up and replaces silent connections with a single retry', () => {
   const initial = structuredClone(snapshot)
   Object.assign(initial.cpu.value!, { status: 'warming_up', usage_percent: null })
-  const fetchMock = vi.fn().mockResolvedValueOnce(Response.json(initial))
-    .mockResolvedValueOnce(Response.json(snapshot))
-  vi.stubGlobal('fetch', fetchMock)
   const { unmount } = render(<Dashboard />)
-  await act(() => vi.advanceTimersByTimeAsync(0))
+  sockets[0]!.sendSample(initial)
   expect(screen.getByText('Warming up')).toBeTruthy()
-  await act(() => vi.advanceTimersByTimeAsync(1000))
-  expect(screen.getByText('Snapshot ready')).toBeTruthy()
-  await act(() => vi.advanceTimersByTimeAsync(30000))
-  expect(screen.getByText(/Stale snapshot/)).toBeTruthy()
-  expect(fetchMock).toHaveBeenCalledTimes(2)
+  advance(5000)
+  expect(screen.getByText(/Stale data/)).toBeTruthy()
+  expect(sockets[0]!.close).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByText('Refresh'))
+  advance(1000)
+  expect(sockets).toHaveLength(2)
   unmount()
+  expect(sockets[1]!.close).toHaveBeenCalledOnce()
+  advance(60000)
+  expect(sockets).toHaveLength(2)
 })
 
-test('aborts pending HTTP work on unmount', () => {
-  const fetchMock = vi.fn().mockReturnValue(new Promise(() => {}))
-  vi.stubGlobal('fetch', fetchMock)
+test('bounds history, ignores duplicates and marks missing intervals', () => {
+  let history: History = []
+  for (let i = 0; i < 80; i++) history = append(history, next(i), false)
+  expect(history).toHaveLength(60)
+  expect(history[0]).toEqual(next(20))
+  expect(append(history, next(79), false)).toBe(history)
+  history = append(history, next(82), false)
+  expect(history).toHaveLength(60)
+  expect(history.at(-2)).toBeNull()
+})
+
+test('cancels a scheduled retry on unmount', () => {
   const { unmount } = render(<Dashboard />)
+  advance(5000)
+  expect(screen.getByText('Retry')).toBeTruthy()
   unmount()
-  expect(fetchMock.mock.calls[0]?.[1].signal.aborted).toBe(true)
+  advance(60000)
+  expect(sockets).toHaveLength(1)
 })

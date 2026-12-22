@@ -1,41 +1,94 @@
-from threading import Lock
+import asyncio
+from collections.abc import Callable
+from contextlib import asynccontextmanager, suppress
+from datetime import UTC, datetime
 
-from app.collectors.cpu import CpuStats, collect_cpu
+from pydantic import TypeAdapter
+
+from app.collectors.cpu import collect_cpu
 from app.collectors.disk import collect_disk
 from app.collectors.memory import collect_memory, collect_swap
-from app.collectors.network import NetworkStats, collect_network
-from app.collectors.sample import Sample
+from app.collectors.network import collect_network
+from app.schemas.metrics import Capacity, Cpu, Disk, Failure, Metrics, Network, Reading
+
+
+class Source:
+    """Allow at most one outstanding worker per source, even after timeout."""
+
+    def __init__(self, read: Callable, model: type, *, rate=False):
+        self.read = read
+        self.adapter = TypeAdapter(Reading[model] | Failure)
+        self.rate = rate
+        self.previous = None
+        self.pending = None
+
+    async def sample(self):
+        if self.pending is None or self.pending.done():
+            args = (self.previous,) if self.rate else ()
+            self.pending = asyncio.create_task(asyncio.to_thread(self.read, *args))
+            self.pending.add_done_callback(self._consume_error)
+            # Isolate even unexpected collector failures without leaking details.
+            with suppress(Exception):
+                async with asyncio.timeout(0.5):
+                    raw = await asyncio.shield(self.pending)
+                    result = self.adapter.validate_python(raw)
+                    self.previous = raw
+                    return result
+        self.previous = None
+        return Failure(measured_at=datetime.now(UTC), value=None, error="unavailable")
+
+    @staticmethod
+    def _consume_error(task):
+        # A timed-out worker may still finish with an exception.
+        if not task.cancelled():
+            task.exception()
 
 
 class MetricsService:
-    """Serialize each counter read with its baseline update across HTTP routes."""
-
     def __init__(self):
-        self._cpu_lock = Lock()
-        self._network_lock = Lock()
-        self._cpu: Sample[CpuStats] | None = None
-        self._network: Sample[NetworkStats] | None = None
+        self.cpu = Source(collect_cpu, Cpu, rate=True)
+        self.ram = Source(collect_memory, Capacity)
+        self.swap = Source(collect_swap, Capacity)
+        self.network = Source(collect_network, Network, rate=True)
+        self.disk = Source(collect_disk, Disk)
+        self.latest: Metrics
+        self.changed = asyncio.Event()
+        self.clients = 0
 
-    def cpu(self):
-        with self._cpu_lock:
-            self._cpu = collect_cpu(self._cpu)
-            return self._cpu
+    async def sample(self, *, refresh_disk: bool):
+        reads = [s.sample() for s in (self.cpu, self.ram, self.swap, self.network)]
+        if refresh_disk:
+            reads.append(self.disk.sample())
+        cpu, ram, swap, network, *disk = await asyncio.gather(*reads)
+        self.latest = Metrics(
+            cpu=cpu,
+            memory={"ram": ram, "swap": swap},
+            network=network,
+            disk=disk[0] if disk else self.latest.disk,
+        )
+        self.changed.set()
+        self.changed = asyncio.Event()
 
-    def network(self):
-        with self._network_lock:
-            self._network = collect_network(self._network)
-            return self._network
+    async def _run(self, start: float):
+        clock = asyncio.get_running_loop().time
+        deadline = start + 1
+        disk_due = start + 30
+        while True:
+            await asyncio.sleep(max(0, deadline - clock()))
+            refresh_disk = deadline >= disk_due
+            if refresh_disk:
+                disk_due = deadline + 30
+            await self.sample(refresh_disk=refresh_disk)
+            deadline += max(1, int(clock() - deadline) + 1)
 
-    def memory(self):
-        return {"ram": collect_memory(), "swap": collect_swap()}
-
-    def disk(self):
-        return collect_disk()
-
-    def snapshot(self):
-        return {
-            "cpu": self.cpu(),
-            "memory": self.memory(),
-            "disk": self.disk(),
-            "network": self.network(),
-        }
+    @asynccontextmanager
+    async def lifespan(self, app):
+        start = asyncio.get_running_loop().time()
+        await self.sample(refresh_disk=True)
+        task = asyncio.create_task(self._run(start))
+        try:
+            yield
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task

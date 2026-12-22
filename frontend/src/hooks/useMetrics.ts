@@ -1,41 +1,54 @@
 import { useEffect, useState } from 'react'
-import { readMetrics } from '../api/metrics'
+import { subscribe } from '../api/metrics'
 import type { Metrics } from '../types/metrics'
 
-function needsBaseline(data: Metrics) {
-  return data.cpu.value?.status === 'warming_up' ||
-    Object.values(data.network.value?.interfaces ?? {}).some(item => item.status === 'warming_up')
+export type History = (Metrics | null)[]
+
+export function append(history: History, sample: Metrics, interrupted: boolean): History {
+  const last = history.at(-1)
+  if (!last) return [sample]
+  const delta = Date.parse(sample.cpu.measured_at) - Date.parse(last.cpu.measured_at)
+  if (delta === 0) return history
+  const gap = interrupted || delta > 1500 || delta < 0
+  return [...history, ...(gap ? [null] : []), sample].slice(-60)
 }
 
 export function useMetrics() {
-  const [data, setData] = useState<Metrics>()
+  const [history, setHistory] = useState<History>([])
   const [state, setState] = useState<'loading' | 'fresh' | 'stale' | 'offline'>('loading')
   const [request, setRequest] = useState(0)
 
   useEffect(() => {
-    const controller = new AbortController()
-    const { signal } = controller
+    let close: () => void
     let timer: number
+    let delay = 1000
+    let interrupted = false
 
-    async function load(first: boolean) {
-      try {
-        const snapshot = await readMetrics(signal)
-        if (signal.aborted) return
-        setData(snapshot)
-        if (first && needsBaseline(snapshot)) {
-          timer = window.setTimeout(() => load(false), 1000)
-          return
-        }
-        setState('fresh')
-        timer = window.setTimeout(() => setState('stale'), 30000)
-      } catch {
-        if (!signal.aborted) setState('offline')
-      }
+    function disconnect(stale = false) {
+      close()
+      interrupted = true
+      window.clearTimeout(timer)
+      setState(stale ? 'stale' : 'offline')
+      timer = window.setTimeout(connect, delay)
+      delay = Math.min(delay * 2, 30000)
     }
 
-    void load(true)
+    function connect() {
+      timer = window.setTimeout(() => disconnect(), 5000)
+      close = subscribe(sample => {
+        window.clearTimeout(timer)
+        const gap = interrupted
+        setHistory(previous => append(previous, sample, gap))
+        interrupted = false
+        delay = 1000
+        setState('fresh')
+        timer = window.setTimeout(() => disconnect(true), 5000)
+      }, () => disconnect())
+    }
+
+    connect()
     return () => {
-      controller.abort()
+      close()
       window.clearTimeout(timer)
     }
   }, [request])
@@ -45,5 +58,5 @@ export function useMetrics() {
     setRequest(previous => previous + 1)
   }
 
-  return { data, state, refresh }
+  return { data: history.at(-1), history, state, refresh }
 }
