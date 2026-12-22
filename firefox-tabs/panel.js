@@ -10,7 +10,13 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
   const heading = element('strong', 'Firefox tabs')
   const note = element(
     'p',
-    'Link PID uses the site PID from Firefox (Shift + Esc). CPU and RAM are process totals and may cover several tabs.',
+    'CPU and RAM show live process totals. Shared rows count the same process. For Firefox tab estimates, open about:processes?groupby=tab.',
+  )
+  const controls = element('p')
+  const bulk = element('button', 'Import site PIDs')
+  controls.append(
+    bulk,
+    ' Paste site rows from Shift + Esc to link matching tabs across all windows.',
   )
   const status = element('p')
   status.setAttribute('role', 'status')
@@ -74,6 +80,7 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
     ),
     heading,
     note,
+    controls,
     status,
     scroll,
   )
@@ -100,6 +107,30 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
           : 'Tab unavailable.'
   }
 
+  bulk.onclick = async (event) => {
+    if (!event.isTrusted || busy) return
+    busy = true
+    try {
+      const text = window.prompt(
+        'Paste Firefox process names including PIDs, e.g. https://example.org (1234). Existing links are kept.',
+      )
+      if (!text) return
+      const { tabs } = await browser.runtime.sendMessage({ type: 'list' })
+      const mount = document.getElementById('linux-insight-tabs')
+      const processes = JSON.parse(mount?.dataset.firefox || 'null')
+      links.update(tabs, processes)
+      const count = links.importSites(text, tabs, processes)
+      status.textContent = count
+        ? 'Tabs linked by site: ' + count + '. Verify the PIDs in Firefox.'
+        : 'No new unambiguous live matches. Try Link PID on a single tab.'
+    } catch {
+      status.textContent = 'Could not import process names. Check Firefox.'
+    } finally {
+      busy = false
+      refresh()
+    }
+  }
+
   function linkProcess(tab, mount) {
     const value = window.prompt(
       'Press Shift + Esc in Firefox to find the content PID for ' +
@@ -116,7 +147,8 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
       (item) => String(item.pid) === value.trim(),
     )
     if (!process) {
-      status.textContent = 'No live Firefox content process with this PID. Check the PID and try again.'
+      status.textContent =
+        'No live Firefox content process with this PID. Check the PID and try again.'
       return
     }
     links.link(tab, process)
@@ -152,6 +184,9 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
       if (request !== generation || busy || !mount.isConnected) return
       const processes = JSON.parse(mount.dataset.firefox || 'null')
       const linked = links.update(result.tabs, processes)
+      bulk.disabled = !processes
+      const counts = new Map()
+      for (const { pid } of linked.values()) counts.set(pid, (counts.get(pid) || 0) + 1)
       const tabs = result.tabs.filter((tab) =>
         [tab.site, tab.title, String(tab.id), String(linked.get(tab.id)?.pid ?? '')].some((text) =>
           text.toLowerCase().includes(term),
@@ -168,13 +203,13 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
       const key = JSON.stringify([
         sort,
         ascending,
-        tabs.map((t) => [t, linked.get(t.id)?.pid]),
+        tabs.map((t) => [t, linked.get(t.id)?.pid, counts.get(linked.get(t.id)?.pid)]),
         !!processes,
       ])
       if (key !== rendered) {
         rendered = key
         heading.textContent = 'Firefox tabs · ' + tabs.length
-        scroll.hidden = note.hidden = !tabs.length
+        scroll.hidden = controls.hidden = note.hidden = !tabs.length
         for (const th of head.querySelectorAll('[data-key]')) {
           th.setAttribute(
             'aria-sort',
@@ -201,11 +236,16 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
           )
           row.append(detail)
           const process = linked.get(tab.id)
+          if (process && counts.get(process.pid) > 1) {
+            detail.append(element('p', 'Shared PID · ' + counts.get(process.pid) + ' linked tabs'))
+          }
           const link = action(row, process ? String(process.pid) : 'Link PID', () =>
             linkProcess(tab, mount),
           )
           link.disabled = !processes || tab.discarded
-          link.title = process ? 'Change or remove manual PID link' : 'Link a Firefox content process'
+          link.title = process
+            ? 'Change or remove manual PID link'
+            : 'Link a Firefox content process'
           row.insertCell()
           row.insertCell()
           action(row, 'Close tab', () => closeTab(tab))
@@ -229,7 +269,8 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
     const mount = document.getElementById('linux-insight-tabs')
     if (
       mount &&
-      (panel.parentNode !== mount || records.some((r) => r.target === mount && r.type === 'attributes'))
+      (panel.parentNode !== mount ||
+        records.some((r) => r.target === mount && r.type === 'attributes'))
     )
       refresh()
   })

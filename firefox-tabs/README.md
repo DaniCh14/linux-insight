@@ -11,7 +11,13 @@ This optional local extension adds one row per matching Firefox tab in **Process
 
 Firefox removes temporary extensions on restart. See [Mozilla's temporary installation guide](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/). No signed package is published.
 
-## Link a Firefox process
+## Show CPU and RAM
+
+In Firefox Process Manager (Shift + Esc), copy site labels including their PIDs, such as `https://example.org (1234)`. Choose **Import site PIDs** in Processes and paste one or more labels. Firefox may only let you select individual labels. The extension reads the submitted text locally without clipboard permissions. Import covers all listed web tabs even when search hides some rows. It preserves existing links and skips unloaded tabs, missing processes and multiple candidate PIDs.
+
+Site matching uses the scheme and hostname, including subdomains. A matching site is a hint. Containers, frames and process changes can make the association incorrect. Check the PID in Firefox. **Shared PID** counts linked tabs across all windows, including filtered rows. Each row repeats the entire process total. For Firefox's own per-tab estimates, enter `about:processes?groupby=tab` in the address bar on builds with the tab view.
+
+### Link one process manually
 
 1. Open Firefox Process Manager with Shift + Esc or `about:processes`. Find the website and note its content PID.
 2. In Linux Insight, select **Link PID** on the tab row and enter that number. The table shows live process CPU and resident RAM. Click the PID and submit an empty field to unlink.
@@ -21,7 +27,7 @@ The extension checks for a live user-owned Firefox content process, but cannot i
 
 ## Permissions and limits
 
-Version 1.1 uses Firefox's [tabs permission](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs) for web tab URLs and titles. Only loopback has host permission. The content script renders only on the two local dashboard origins. The extension searches tab titles and hostnames locally and sends no tab inventory to the backend. The dashboard can see whether there is a matching tab. A desktop search still sends the typed query to the local API. The extension checks the selected tab's ID, window, title and URL again immediately before requesting removal. Browser navigation and removal are separate operations. Firefox tab metadata supplies no per-tab CPU or RAM figures.
+Version 1.2 uses Firefox's [tabs permission](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs) for web tab URLs and titles. Only loopback has host permission. The content script renders only on the two local dashboard origins. The extension searches tab titles and hostnames locally and sends no tab inventory to the backend. The dashboard can see whether there is a matching tab. A desktop search still sends the typed query to the local API. The extension checks the selected tab's ID, window, title and URL again immediately before requesting removal. Browser navigation and removal are separate operations. Firefox tab metadata supplies no per-tab CPU or RAM figures.
 
 Run these checks from the repository root with Node 24.
 
