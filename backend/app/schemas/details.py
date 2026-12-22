@@ -42,6 +42,7 @@ class Drives(Response):
 
 
 class GPU(Response):
+    integrated: bool
     model: str | None
     source: str
     usage_percent: Rate | None

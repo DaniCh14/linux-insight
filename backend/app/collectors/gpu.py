@@ -129,6 +129,9 @@ def collect_gpu(previous=None):
                     source = "DRM fdinfo · busiest engine class (visible clients)"
             vram = hw.number(device / "mem_info_vram_used")
             devices[card.name] = {
+                "integrated": pci.endswith(":00:02.0")
+                and hw.text(device / "vendor") == "0x8086"
+                and not hw.number(device / "mem_info_vram_total"),
                 "model": hw.pci_model(device),
                 "usage_percent": usage,
                 "source": source,

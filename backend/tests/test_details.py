@@ -3,6 +3,7 @@ import signal
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.api.main import ACTION, create_app
@@ -183,3 +184,24 @@ def test_integrated_gpu_memory():
     assert gpu.reserved_capacity() is None
     write(hw.PROC / "iomem", "1000-1fff : Graphics Stolen Memory")
     assert gpu.reserved_capacity() == 4096
+
+
+def test_vulkan_heap(monkeypatch):
+    from app.collectors import vulkan
+
+    sample = """GPU0:
+    vendorID = 0x8086
+    deviceType = PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU
+    memoryHeaps[0]:
+        size = 123456 (example)
+    GPU ignored
+"""
+    assert vulkan.collect_heap().error == "unavailable"
+    monkeypatch.setattr(
+        vulkan,
+        "run",
+        Mock(return_value=SimpleNamespace(returncode=0, stdout=sample.encode())),
+    )
+    assert vulkan.collect_heap().value == 123456
+    with pytest.raises(OSError):
+        vulkan.intel_heap(sample + sample)

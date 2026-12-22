@@ -56,6 +56,7 @@ class Memory(Response):
 
 
 class Metrics(Response):
+    vulkan_heap_bytes: Reading[Bytes] | Failure
     modules: Reading[list[Module]] | Failure
     processor: Reading[Processor] | Failure
     drives: Reading[Drives] | Failure

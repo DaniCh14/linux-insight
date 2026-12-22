@@ -18,6 +18,7 @@ from app.collectors.hardware import (
 from app.collectors.memory import collect_memory, collect_swap
 from app.collectors.network import collect_network
 from app.collectors.processes import collect_processes
+from app.collectors.vulkan import collect_heap
 from app.schemas.details import (
     Battery,
     Drives,
@@ -78,6 +79,9 @@ class MetricsService:
             "processes": (3, Source(collect_processes, Processes, rate=True)),
             "batteries": (10, Source(collect_batteries, list[Battery])),
         }
+        self.heap = Failure(
+            measured_at=datetime.now(UTC), value=None, error="unavailable"
+        )
         self.due = {}
         self.latest: Metrics
         self.changed = asyncio.Event()
@@ -110,7 +114,9 @@ class MetricsService:
             )
         )
         memory = {"ram": results.pop("ram"), "swap": results.pop("swap")}
-        self.latest = Metrics(memory=memory, **results, **retained)
+        self.latest = Metrics(
+            vulkan_heap_bytes=self.heap, memory=memory, **results, **retained
+        )
         self.changed.set()
         self.changed = asyncio.Event()
 
@@ -126,14 +132,22 @@ class MetricsService:
             await self.sample(refresh_disk=refresh_disk)
             deadline += max(1, int(clock() - deadline) + 1)
 
+    async def _inventory(self):
+        with suppress(Exception):
+            sample = await asyncio.to_thread(collect_heap)
+            self.heap = TypeAdapter(
+                Metrics.model_fields["vulkan_heap_bytes"].annotation
+            ).validate_python(sample)
+
     @asynccontextmanager
     async def lifespan(self, app):
         start = asyncio.get_running_loop().time()
         await self.sample(refresh_disk=True)
         task = asyncio.create_task(self._run(start))
+        inventory = asyncio.create_task(self._inventory())
         try:
             yield
         finally:
             task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
+            inventory.cancel()
+            await asyncio.gather(task, inventory, return_exceptions=True)
