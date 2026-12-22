@@ -34,9 +34,17 @@ Open `http://127.0.0.1:8000/api/v1/health` in a browser. Use these GET paths on 
 | `/api/v1/metrics/network` | Interface map under `value.interfaces` with byte counters and rates in bytes per second |
 | `/openapi.json` | Machine-readable schema available offline |
 
-Each source retains its UTC timestamp. Source failures return HTTP 200 with a null value and a source error. Other samples remain usable. Request metrics twice about a second apart to observe rates. Aggregate and individual requests share the previous CPU and network readings within one process. Restarting clears them.
+Each source retains its UTC timestamp. Source failures return HTTP 200 with a null value and a source error. Other samples remain usable. The server takes an initial sample at startup, then updates CPU, RAM, swap and network every second. Disk updates every 30 seconds and retains its own timestamp between reads. Every HTTP route reads the latest validated snapshot. Requests never advance the rate baselines. Restarting clears them.
 
-The launcher binds to `127.0.0.1:8000` with fixed defaults. Requests must use that host or `localhost:8000` and any Origin must match the HTTP host exactly. Invalid hosts or origins return 403. Query parameters return 400. Invalid responses return 500 with `internal_error`. Local processes can read the API without credentials.
+### Live stream
+
+Connect to `ws://127.0.0.1:8000/api/v1/metrics/live` for the latest snapshot immediately and subsequent updates as JSON text in the aggregate HTTP format. The server requires exactly one allowed Origin (the matching HTTP host or `http://127.0.0.1` on port 5173 or 4173), an allowed Host and no query. Up to 16 clients may subscribe. Sending application data closes the connection. A slow sender skips intermediate snapshots and has a five-second send timeout.
+
+A failed, invalid or timed-out collector produces a source error. Each collector has a 500 ms wait budget and at most one outstanding worker. Python cannot interrupt a blocked system call. Until it finishes, that source stays unavailable and other sources continue updating.
+
+### HTTP access
+
+The launcher binds to `127.0.0.1:8000` with fixed defaults. Requests must use that host or `localhost:8000` and any Origin must match the HTTP host exactly. Invalid hosts or origins return 403. Query parameters return 400. Unexpected HTTP handler errors return 500 with `internal_error`. Local processes can read the API without credentials.
 
 ## Read a live sample
 
