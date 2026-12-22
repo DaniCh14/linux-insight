@@ -13,6 +13,10 @@ def identity(path):
     return name.partition("(")[2], int(parts[19]), parts
 
 
+def owner_uid(path):
+    return path.stat().st_uid
+
+
 def owned(path):
     ids = hw.fields(path / "status").get("Uid", "").split()
     uid = os.getuid()
@@ -25,6 +29,8 @@ def collect_processes(previous=None):
         baseline = previous.value if previous else None
         ticks = os.sysconf("SC_CLK_TCK")
         pages = os.sysconf("SC_PAGE_SIZE")
+        uid = os.getuid()
+        excluded = (1, os.getpid())
         rows = []
         times = {}
         for path in hw.entries(hw.PROC, "[0-9]*"):
@@ -44,7 +50,9 @@ def collect_processes(previous=None):
                         "pid": pid,
                         "start": start,
                         "name": name,
-                        "owned": owned(path),
+                        "owned": uid != 0
+                        and pid not in excluded
+                        and owner_uid(path) == uid,
                         "cpu_percent": usage,
                         "rss_bytes": max(0, int(parts[21])) * pages,
                     }

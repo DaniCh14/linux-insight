@@ -70,8 +70,8 @@ def test_core_and_graphics(monkeypatch):
     assert core["usage_percent"] == 25 and core["frequency_mhz"] == 1800
     write(hw.SYS / "class/drm/card4/device/vendor", "0x8086")
     row = {"drm-engine-render": "0 ns", "drm-total-system0": "4 KiB"}
-    monkeypatch.setattr(gpu, "clients", lambda: {("device", "a"): row})
-    monkeypatch.setattr(gpu, "monotonic", Mock(side_effect=[0, 2]))
+    monkeypatch.setattr(gpu, "clients", lambda paths: {("device", "a"): row})
+    monkeypatch.setattr(gpu, "monotonic", Mock(side_effect=[0, 0, 2, 2]))
     first = gpu.collect_gpu()
     row["drm-engine-render"] = "500000000 ns"
     card = gpu.collect_gpu(first).value["devices"]["card4"]
@@ -81,9 +81,19 @@ def test_core_and_graphics(monkeypatch):
 
 def test_control(monkeypatch):
     path = hw.PROC / "234"
-    write(path / "status", "Uid: 500 500 500 500")
+    path.mkdir(parents=True)
+    write(path / "status", "Uid: " + " ".join([str(500)] * 4))
     write(path / "stat", "234 (sample) S " + "0 " * 18 + "123 0 10")
-    monkeypatch.setattr(processes.os, "getuid", lambda: 500)
+    monkeypatch.setattr(
+        processes,
+        "os",
+        SimpleNamespace(
+            getuid=lambda: 500,
+            getpid=lambda: 999,
+            sysconf=processes.os.sysconf,
+        ),
+    )
+    monkeypatch.setattr(processes, "owner_uid", lambda path: 500)
     sender = Mock()
     monkeypatch.setattr(
         actions,
@@ -125,7 +135,7 @@ def test_control(monkeypatch):
         assert send(start=999) == "stale"
         write(path / "status", "Uid: 501 501 501 501")
         assert send() == "denied"
-        write(path / "status", "Uid: 500 500 500 500")
+        write(path / "status", "Uid: " + " ".join([str(500)] * 4))
         sender.assert_not_called()
         assert send() == "pending"
         sender.assert_called_once_with(9, signal.SIGTERM)
@@ -140,3 +150,15 @@ def test_control(monkeypatch):
         (path / "stat").unlink()
         assert send() == "exited"
         assert not processes.collect_processes().value["rows"]
+
+
+def test_modules_and_wireless(monkeypatch):
+    path = hw.SYS / "devices/system/edac/mc/mc4/dimm2"
+    write(path / "size", 256)
+    write(path / "dimm_mem_type", "DDR4")
+    assert hw.collect_modules().value == [
+        {"name": "mc4 · dimm2", "kind": "DDR4", "size_bytes": 256 * 1024**2}
+    ]
+    (hw.SYS / "class/net/test5/wireless").mkdir(parents=True)
+    monkeypatch.setattr(hw, "wireless_rate", lambda name: 72000000)
+    assert hw.link("test5", {}) == (None, 72000000)

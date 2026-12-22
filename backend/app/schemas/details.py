@@ -65,3 +65,9 @@ class Process(Response):
 
 class Processes(Response):
     rows: list[Process]
+
+
+class Module(Response):
+    name: str
+    kind: str | None
+    size_bytes: Bytes

@@ -1,5 +1,8 @@
 """Read only public model labels and measured fields from Linux interfaces."""
 
+import fcntl
+import socket
+import struct
 from pathlib import Path
 from time import monotonic
 
@@ -186,8 +189,40 @@ def links():
         return {}
 
 
+def wireless_rate(name):
+    # Linux wireless.h SIOCGIWRATE returns iw_param.value in bits/s.
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            request = struct.pack("16s16x", name.encode())
+            response = fcntl.ioctl(sock, 0x8B21, request)
+            value = struct.unpack_from("i", response, 16)[0]
+            return value if value > 0 else None
+    except OSError:
+        return None
+
+
 def link(name, stats):
+    path = SYS / "class/net" / name
     speed = stats[name].speed if name in stats else None
-    return pci_model(
-        SYS / "class/net" / name / "device"
-    ), speed * 1000000 if speed and speed > 0 else None
+    bits = speed * 1000000 if speed and speed > 0 else None
+    if bits is None and (path / "wireless").is_dir():
+        bits = wireless_rate(name)
+    return pci_model(path / "device"), bits
+
+
+def collect_modules():
+    def read():
+        result = []
+        for dimm in entries(SYS / "devices/system/edac/mc", "mc*/dimm*"):
+            size = number(dimm / "size")
+            if size and size > 0:
+                result.append(
+                    {
+                        "name": dimm.parent.name + " · " + dimm.name,
+                        "kind": text(dimm / "dimm_mem_type"),
+                        "size_bytes": size * 1024**2,
+                    }
+                )
+        return result
+
+    return read_sample(read)

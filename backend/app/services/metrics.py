@@ -12,12 +12,21 @@ from app.collectors.hardware import (
     collect_batteries,
     collect_cores,
     collect_drives,
+    collect_modules,
     collect_sensors,
 )
 from app.collectors.memory import collect_memory, collect_swap
 from app.collectors.network import collect_network
 from app.collectors.processes import collect_processes
-from app.schemas.details import Battery, Drives, Graphics, Processes, Processor, Sensor
+from app.schemas.details import (
+    Battery,
+    Drives,
+    Graphics,
+    Module,
+    Processes,
+    Processor,
+    Sensor,
+)
 from app.schemas.metrics import Capacity, Cpu, Disk, Failure, Metrics, Network, Reading
 
 
@@ -61,6 +70,7 @@ class MetricsService:
         self.network = Source(collect_network, Network, rate=True)
         self.disk = Source(collect_disk, Disk)
         self.extra = {
+            "modules": (30, Source(collect_modules, list[Module])),
             "processor": (1, Source(collect_cores, Processor, rate=True)),
             "drives": (1, Source(collect_drives, Drives, rate=True)),
             "gpu": (2, Source(collect_gpu, Graphics, rate=True)),

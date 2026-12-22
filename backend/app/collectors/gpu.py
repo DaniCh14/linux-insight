@@ -1,5 +1,6 @@
 """Intel DRM client accounting is partial when other clients are inaccessible."""
 
+import os
 from collections import Counter
 from time import monotonic
 
@@ -7,22 +8,33 @@ from . import hardware as hw
 from .sample import read_sample
 
 
-def clients():
-    result = {}
+def discover():
+    paths = []
     for proc in hw.entries(hw.PROC, "[0-9]*"):
-        for fd in hw.entries(proc / "fd", "*"):
+        directory = str(proc / "fd") + "/"
+        try:
+            files = os.listdir(directory)
+        except OSError:
+            continue
+        for fd in files:
             try:
-                if not str(fd.readlink()).startswith("/dev/dri/"):
-                    continue
+                if os.readlink(directory + fd).startswith("/dev/dri/"):
+                    paths.append(proc / "fdinfo" / fd)
             except OSError:
                 continue
-            data = hw.fields(proc / "fdinfo" / fd.name)
-            if (
-                data.get("drm-driver") in ("i915", "xe")
-                and "drm-client-id" in data
-                and "drm-pdev" in data
-            ):
-                result[data["drm-pdev"], data["drm-client-id"]] = data
+    return paths
+
+
+def clients(paths):
+    result = {}
+    for path in paths:
+        data = hw.fields(path)
+        if (
+            data.get("drm-driver") in ("i915", "xe")
+            and "drm-client-id" in data
+            and "drm-pdev" in data
+        ):
+            result[data["drm-pdev"], data["drm-client-id"]] = data
     return result
 
 
@@ -60,13 +72,18 @@ def collect_gpu(previous=None):
             for card in hw.entries(hw.SYS / "class/drm", "card[0-9]*")
             if card.name[4:].isdigit()
         ]
-        rows = (
-            clients()
-            if any(hw.text(c / "device/vendor") == "0x8086" for c in cards)
-            else {}
-        )
-        now = monotonic()
         old = previous.value if previous else None
+        # Rediscover descriptors less often than we read engine counters.
+        paths = []
+        due = 0
+        if any(hw.text(c / "device/vendor") == "0x8086" for c in cards):
+            if old and monotonic() < old["due"]:
+                paths, due = old["paths"], old["due"]
+            else:
+                paths = discover()
+                due = monotonic() + 30
+        rows = clients(paths)
+        now = monotonic()
         for card in cards:
             device = card / "device"
             pci = device.resolve().name
@@ -95,6 +112,6 @@ def collect_gpu(previous=None):
                 "vram_total_bytes": hw.number(device / "mem_info_vram_total"),
                 "engines": engines,
             }
-        return {"time": now, "devices": devices}
+        return {"time": now, "devices": devices, "paths": paths, "due": due}
 
     return read_sample(read)

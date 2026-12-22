@@ -5,7 +5,7 @@ from pydantic import AwareDatetime, Field
 from app.collectors.sample import RateStatus
 
 from .base import Bytes, Rate, Response
-from .details import Battery, Drives, Graphics, Processes, Processor, Sensor
+from .details import Battery, Drives, Graphics, Module, Processes, Processor, Sensor
 
 
 class Reading[T](Response):
@@ -56,6 +56,7 @@ class Memory(Response):
 
 
 class Metrics(Response):
+    modules: Reading[list[Module]] | Failure
     processor: Reading[Processor] | Failure
     drives: Reading[Drives] | Failure
     gpu: Reading[Graphics] | Failure
