@@ -2,12 +2,23 @@ import { useEffect, useState, useRef } from 'react'
 import { subscribe } from '../api/metrics'
 import type { Metrics } from '../types/metrics'
 
-type ChartData = Pick<Metrics, 'cpu' | 'memory' | 'disk'>
+type ChartData = Pick<Metrics, 'cpu' | 'memory' | 'disk' | 'processor' | 'gpu'>
 export type History = (ChartData | null)[]
 
-export function append(history: History, sample: Metrics, interrupted: boolean, interval = 1): History {
+export function append(
+  history: History,
+  sample: Metrics,
+  interrupted: boolean,
+  interval = 1,
+): History {
   const last = history.at(-1)
-  const point = { cpu: sample.cpu, memory: sample.memory, disk: sample.disk }
+  const point = {
+    cpu: sample.cpu,
+    memory: sample.memory,
+    disk: sample.disk,
+    processor: sample.processor,
+    gpu: sample.gpu,
+  }
   if (!last) return [point]
   const delta = Date.parse(sample.cpu.measured_at) - Date.parse(last.cpu.measured_at)
   if (delta === 0) return history

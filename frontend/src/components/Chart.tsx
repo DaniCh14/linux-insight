@@ -1,13 +1,13 @@
-import { useState, useId } from 'react'
+import { useState } from 'react'
 
 type Point = { at: string; value: number | null }
 
 export function Chart({ points, name }: { points: Point[]; name: string }) {
   const [active, setActive] = useState<number | null>(null)
-  const id = useId()
+  const ceiling = Math.max(25, Math.ceil(Math.max(...points.map((p) => p.value ?? 0)) / 25) * 25)
   const end = points.length - 1
   const x = (i: number) => (end ? (100 * i) / end : 50)
-  const y = (value: number) => 102 - value
+  const y = (value: number) => 102 - (value / ceiling) * 100
   const selected = active === null ? undefined : points[active]
   const label = selected
     ? (selected.at ? new Date(selected.at).toISOString().slice(11, 23) + ' UTC' : 'Gap') +
@@ -40,7 +40,9 @@ export function Chart({ points, name }: { points: Point[]; name: string }) {
       }}
       onPointerMove={(e) => {
         const box = e.currentTarget.getBoundingClientRect()
-        setActive(Math.max(0, Math.min(end, Math.round(((e.clientX - box.left) * end) / box.width))))
+        setActive(
+          Math.max(0, Math.min(end, Math.round(((e.clientX - box.left) * end) / box.width))),
+        )
       }}
       onKeyDown={(e) => {
         const positions: Record<string, number> = {
@@ -56,28 +58,23 @@ export function Chart({ points, name }: { points: Point[]; name: string }) {
       }}
     >
       <svg aria-hidden viewBox="0 0 100 104" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id={id} x2="0" y2="1">
-            <stop stopColor="currentColor" stopOpacity=".32" />
-            <stop offset="1" stopColor="currentColor" stopOpacity=".02" />
-          </linearGradient>
-        </defs>
         {paths.map((d) => (
-          <g key={d}>
-            <path d={d + ' V104 H' + d.slice(1, d.indexOf(' ')) + ' Z'} fill={'url(#' + id + ')'} />
-            <path
-              d={d}
-              fill="none"
-              stroke="currentColor"
-              vectorEffect="non-scaling-stroke"
-              strokeWidth="2.5"
-            />
-          </g>
+          <path
+            key={d}
+            d={d}
+            fill="none"
+            stroke="currentColor"
+            vectorEffect="non-scaling-stroke"
+            strokeWidth="1.8"
+          />
         ))}
       </svg>
+      <span className="scale">Scale 0–{ceiling}%</span>
       {points.map(({ value }, i) =>
         value !== null &&
-        (i === end || i === active || (points[i - 1]?.value == null && points[i + 1]?.value == null)) ? (
+        (i === end ||
+          i === active ||
+          (points[i - 1]?.value == null && points[i + 1]?.value == null)) ? (
           <i key={i} style={{ left: x(i) + '%', top: (y(value) / 104) * 100 + '%' }} />
         ) : null,
       )}

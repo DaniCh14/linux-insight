@@ -1,15 +1,6 @@
 import { Chart } from './Chart'
 import type { History } from '../hooks/useMetrics'
-import {
-  ArrowDown,
-  ArrowUp,
-  Cpu,
-  HardDrive,
-  MemoryStick,
-  Network,
-  Repeat2,
-  type LucideIcon,
-} from 'lucide-react'
+import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { Metrics, RateStatus } from '../types/metrics'
 
 const labels: Record<RateStatus, string> = {
@@ -45,29 +36,40 @@ type CardProps = {
   trend: (number | null)[]
   times: string[]
   name: string
-  icon: LucideIcon
   at: string
   detail: string
 }
 
-function Card({ name, icon: Icon, at, detail, trend, times }: CardProps) {
+function Card({ name, at, detail, trend, times }: CardProps) {
   const percent = trend.at(-1)
   return (
-    <section className="card">
-      <h2>
-        <Icon aria-hidden />
-        {name}
-      </h2>
-      <div className="reading">
-        {percent == null ? (
-          '—'
-        ) : (
-          <>
-            {percent.toFixed(1)}
-            <small>%</small>
-          </>
-        )}
-      </div>
+    <section className="resource">
+      <details>
+        <summary title={'Inspect ' + name + ' history'}>
+          <h2>{name === 'Root disk /' ? 'Root disk' : name}</h2>
+          <span className="meter">
+            <span className="track">
+              <span style={{ width: (percent ?? 0) + '%' }} />
+            </span>
+            <span>{detail}</span>
+          </span>
+          <span className="reading">
+            {percent == null ? (
+              '—'
+            ) : (
+              <>
+                {percent.toFixed(1)}
+                <small>%</small>
+              </>
+            )}
+          </span>
+        </summary>
+        <Chart name={name} points={trend.map((value, i) => ({ value, at: times[i]! }))} />
+        <div className="caption">
+          <span>Last 60 samples · Hover or use ← → to inspect</span>
+          <Timestamp at={at} />
+        </div>
+      </details>
       <div
         className="sr-only"
         role="img"
@@ -77,9 +79,6 @@ function Card({ name, icon: Icon, at, detail, trend, times }: CardProps) {
           trend.map((value) => (value == null ? 'gap' : value.toFixed(1))).join(', ')
         }
       ></div>
-      <Chart name={name} points={trend.map((value, i) => ({ value, at: times[i]! }))} />
-      <p>{detail}</p>
-      <Timestamp at={at} />
     </section>
   )
 }
@@ -87,13 +86,17 @@ function Card({ name, icon: Icon, at, detail, trend, times }: CardProps) {
 function Capacity({
   sample,
   ...props
-}: Pick<CardProps, 'name' | 'icon' | 'trend' | 'times'> & {
+}: Pick<CardProps, 'name' | 'trend' | 'times'> & {
   sample: Metrics['disk'] | Metrics['memory']['ram']
 }) {
   const { value, measured_at, error } = sample
   if (!value || !value.total_bytes) {
     return (
-      <Card {...props} at={measured_at} detail={value ? 'No capacity configured' : failure(error)} />
+      <Card
+        {...props}
+        at={measured_at}
+        detail={value ? 'No capacity configured' : failure(error)}
+      />
     )
   }
   const used = usedBytes(value)
@@ -134,14 +137,15 @@ export function ResourceCard({
         <Card
           times={history.map((m) => m?.cpu.measured_at ?? '')}
           name="CPU"
-          icon={Cpu}
           at={cpu.measured_at}
           trend={history.map((m) => m?.cpu.value?.usage_percent ?? null)}
           detail={
             !cpu.value
               ? failure(cpu.error)
               : cpu.value.status === 'ok'
-                ? 'Across all logical CPUs'
+                ? data.processor.value?.cores.length
+                  ? data.processor.value.cores.length + ' logical CPUs'
+                  : 'Across all logical CPUs'
                 : labels[cpu.value.status]
           }
         />
@@ -151,7 +155,6 @@ export function ResourceCard({
         <Capacity
           times={history.map((m) => m?.memory.ram.measured_at ?? '')}
           name="RAM"
-          icon={MemoryStick}
           sample={memory.ram}
           trend={history.map((m) => usage(m?.memory.ram.value))}
         />
@@ -161,7 +164,6 @@ export function ResourceCard({
         <Capacity
           times={history.map((m) => m?.memory.swap.measured_at ?? '')}
           name="Swap"
-          icon={Repeat2}
           sample={memory.swap}
           trend={history.map((m) => usage(m?.memory.swap.value))}
         />
@@ -171,7 +173,6 @@ export function ResourceCard({
         <Capacity
           times={history.map((m) => m?.disk.measured_at ?? '')}
           name="Root disk /"
-          icon={HardDrive}
           sample={disk}
           trend={history.map((m) => usage(m?.disk.value))}
         />
@@ -187,11 +188,8 @@ export function Traffic({ sample }: { sample: Metrics['network'] }) {
   const rows = Object.entries(sample.value?.interfaces ?? {})
   return (
     <section className="traffic">
-      <div className="flex flex-wrap items-center justify-between gap-2 p-6">
-        <h2>
-          <Network aria-hidden />
-          Network traffic
-        </h2>
+      <div className="section-title">
+        <h2>Network traffic</h2>
         <Timestamp at={sample.measured_at} />
       </div>
       {rows.length ? (
@@ -229,7 +227,7 @@ export function Traffic({ sample }: { sample: Metrics['network'] }) {
           </tbody>
         </table>
       ) : (
-        <p className="px-6 pb-6">{sample.error ? failure(sample.error) : 'No interfaces found'}</p>
+        <p className="empty">{sample.error ? failure(sample.error) : 'No interfaces found'}</p>
       )}
     </section>
   )

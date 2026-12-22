@@ -186,9 +186,12 @@ test('changes colors, order and cadence without disconnecting or adding gaps', (
   fireEvent.click(screen.getByText('Overview'))
   expect(screen.getAllByRole('heading')[1]?.textContent).toBe('RAM')
   for (let i = 1; i <= 4; i++) sockets[0]!.sendSample(next(i))
-  expect(screen.getByRole('img', { name: /CPU usage/ }).getAttribute('aria-label')).not.toContain('0.0,')
+  expect(screen.getByRole('img', { name: /CPU usage/ }).getAttribute('aria-label')).not.toContain(
+    '0.0,',
+  )
   sockets[0]!.sendSample(next(5))
   expect(screen.getByRole('img', { name: /CPU usage.*0.0, 0.0/ })).toBeTruthy()
+  fireEvent.click(screen.getByTitle('Inspect CPU history'))
   const chart = screen.getByRole('slider', { name: 'CPU history' })
   fireEvent.focus(chart)
   expect(chart.getAttribute('aria-valuetext')).toContain('10:20:35.000 UTC · 0.0%')
@@ -224,6 +227,14 @@ test('groups apps, sorts individual processes, cancels and separately confirms f
   render(<Dashboard />)
   sockets[0]!.sendSample({ ...snapshot, processes })
   fireEvent.click(screen.getByText('Processes'))
+  fireEvent.click(screen.getByRole('button', { name: 'System' }))
+  expect(screen.queryByText('End task')).toBeNull()
+  fireEvent.click(screen.getByText('User'))
+  expect(screen.queryByText('Protected')).toBeNull()
+  fireEvent.click(screen.getByText('Firefox Tabs'))
+  expect(screen.queryByRole('table')).toBeNull()
+  expect(document.getElementById('linux-insight-tabs')).toBeTruthy()
+  fireEvent.click(screen.getByText('All'))
   expect(screen.getByText('4.0%')).toBeTruthy()
   expect(screen.getByText('2 KiB')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'PID' }))
@@ -281,11 +292,16 @@ test('separates integrated memory from dedicated VRAM, health and charge', () =>
     gpu,
     batteries: { ...ok, value: [{ name: 'BAT9', charge_percent: 70, health_percent: 90 }] },
   })
-  fireEvent.click(screen.getByText('Hardware'))
+  fireEvent.click(screen.getByText('GPU & Graphics'))
   expect(screen.getByText(/3 GiB · shared/)).toBeTruthy()
   expect(screen.getByText(/Integrated · Uses system RAM/)).toBeTruthy()
   expect(screen.getByText('0 B allocated / Unavailable total')).toBeTruthy()
-  expect(screen.getByText('Charge 70.0% · Health 90.0%')).toBeTruthy()
+  fireEvent.click(screen.getByText('Power & Thermals'))
+  expect(screen.queryByText(/GPU · card9/)).toBeNull()
+  expect(screen.queryByRole('slider', { name: /GPU/ })).toBeNull()
+  expect(screen.getByText('Battery · BAT9').querySelector('.battery-level')).toBeTruthy()
+  expect(screen.getByText('Charge').parentElement?.lastElementChild?.textContent).toBe('70.0%')
+  expect(screen.getByText('Health').nextElementSibling?.textContent).toBe('90.0%')
 })
 
 test('searches each child, executable and window without offering to kill a tab host', async () => {
@@ -318,7 +334,10 @@ test('searches each child, executable and window without offering to kill a tab 
   await act(async () => vi.advanceTimersByTimeAsync(250))
   expect(screen.getByText('Window · YouTube')).toBeTruthy()
   expect(screen.queryByText('End task')).toBeNull()
-  sockets[0]!.sendSample({ ...next(1), processes: { ...ok, value: { rows: [{ ...row, start: 101 }] } } })
+  sockets[0]!.sendSample({
+    ...next(1),
+    processes: { ...ok, value: { rows: [{ ...row, start: 101 }] } },
+  })
   expect(screen.queryByText('Window · YouTube')).toBeNull()
   find('42')
   expect(screen.getByText('End task')).toBeTruthy()
@@ -381,9 +400,59 @@ test('shares only live user-owned Firefox content metrics with the tab panel', (
   sockets[0]!.sendSample({ ...snapshot, processes: { ...ok, value: { rows } } })
   fireEvent.click(screen.getByText('Processes'))
   const panel = document.getElementById('linux-insight-tabs')!
+  expect(document.querySelector('tbody [data-brand="firefoxbrowser"]')).toBeTruthy()
+  expect(document.querySelector('.leaders [data-brand="firefoxbrowser"]')).toBeTruthy()
   expect(JSON.parse(panel.dataset.firefox!)).toEqual([
     { pid: 123, start: 42, cpu: 0, ram: 1024, cpuLabel: '0.0%', ramLabel: '1 KiB' },
   ])
   act(() => sockets[0]!.onclose?.())
   expect(panel.dataset.firefox).toBeUndefined()
+})
+
+test('overview keeps history collapsed and puts the read-only tab summary before traffic', () => {
+  render(<Dashboard />)
+  sockets[0]!.sendSample(snapshot)
+  const summary = document.getElementById('linux-insight-tabs')!
+  expect(summary.dataset.compact).toBe('true')
+  expect(
+    screen.getByText('Network traffic').compareDocumentPosition(summary) &
+      Node.DOCUMENT_POSITION_PRECEDING,
+  ).toBeTruthy()
+  expect(screen.getByTitle('Inspect RAM history').parentElement?.hasAttribute('open')).toBe(false)
+  fireEvent.click(screen.getByText('CPU & RAM'))
+  expect(screen.getByRole('slider', { name: 'CPU history' })).toBeTruthy()
+  expect(
+    within(screen.getByRole('slider', { name: 'CPU history' })).getByText('Scale 0–25%'),
+  ).toBeTruthy()
+  fireEvent.click(screen.getByText('Processes'))
+  expect(document.getElementById('linux-insight-tabs')!.dataset.compact).toBeUndefined()
+})
+
+test('shows local boot time from the sample consistently across views', () => {
+  const boot = '2025-12-30T06:00:30Z'
+  const processor = {
+    ...ok,
+    value: {
+      model: 'Example',
+      cores: [],
+      uptime_seconds: 188400,
+      booted_at: boot,
+      uptime_source: 'timesync' as const,
+    },
+  }
+  render(<Dashboard />)
+  sockets[0]!.sendSample({ ...snapshot, processor })
+  const checkBoot = () => {
+    const times = screen.getAllByText(/^Started /)
+    expect(times).toHaveLength(2)
+    for (const time of times) {
+      expect(time.getAttribute('datetime')).toBe(boot)
+      expect(time.textContent).toContain(new Date(boot).toLocaleTimeString('en-GB'))
+      expect(time.title).toContain('First clock sync')
+    }
+  }
+  checkBoot()
+  fireEvent.click(screen.getByText('CPU & RAM'))
+  expect(screen.getByText('2d 4 h 20 min')).toBeTruthy()
+  checkBoot()
 })
