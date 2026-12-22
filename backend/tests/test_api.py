@@ -68,7 +68,7 @@ def test_contract(client):
     paths = {HEALTH, METRICS} | {
         f"{METRICS}/{name}" for name in ("cpu", "memory", "network", "disk")
     }
-    assert set(spec["paths"]) == paths
+    assert set(spec["paths"]) == paths | {"/api/v1/processes/stop"}
     for path in paths:
         response = spec["paths"][path]["get"]["responses"]["200"]
         schema = response["content"]["application/json"]["schema"]

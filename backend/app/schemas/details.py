@@ -1,0 +1,67 @@
+from typing import Literal
+
+from app.collectors.sample import RateStatus
+
+from .base import Bytes, Rate, Response
+
+
+class Core(Response):
+    name: str
+    usage_percent: Rate | None
+    frequency_mhz: Rate | None
+    policy_cpus: str | None
+
+
+class Processor(Response):
+    model: str | None
+    uptime_seconds: Rate | None
+    cores: list[Core]
+
+
+class Battery(Response):
+    name: str
+    charge_percent: Rate | None
+    health_percent: Rate | None
+
+
+class Sensor(Response):
+    name: str
+    unit: Literal["°C", "RPM"]
+    value: float | None
+
+
+class Drive(Response):
+    model: str | None
+    read_bps: Rate | None
+    write_bps: Rate | None
+    status: RateStatus
+
+
+class Drives(Response):
+    devices: dict[str, Drive]
+
+
+class GPU(Response):
+    model: str | None
+    source: str
+    usage_percent: Rate | None
+    shared_bytes: Bytes | None
+    vram_used_bytes: Bytes | None
+    vram_total_bytes: Bytes | None
+
+
+class Graphics(Response):
+    devices: dict[str, GPU]
+
+
+class Process(Response):
+    name: str
+    pid: Bytes
+    start: Bytes
+    owned: bool
+    cpu_percent: Rate | None
+    rss_bytes: Bytes
+
+
+class Processes(Response):
+    rows: list[Process]
