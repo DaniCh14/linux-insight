@@ -7,11 +7,12 @@ Work through one approved stage at a time. Use one branch per stage, starting fr
 - **Stage 0 — merged into `main` in PR #1.** Established the Git workflow, development environment, product requirements, architecture and scoped Codex instructions.
 - **Stage 1 — merged into `main` in PR #2.** Implemented and verified five independent reads for CPU, RAM, swap, filesystem capacity and per-interface traffic. The [backend guide](../backend/README.md) includes a runnable example. [Decisions D13–D17](DECISIONS.md) explain the measurement contract.
 - **Stage 2 — merged into `main` in PR #3.** The [backend guide](../backend/README.md) documents the offline FastAPI server, response contract and local access limits.
-- **Stage 3 — delivered in PR #5.** The [frontend guide](../frontend/README.md) covers the React dashboard, manual refresh and recovery.
+- **Stage 3 — merged into `main` in PR #5.** The [frontend guide](../frontend/README.md) covers the React dashboard, manual refresh and recovery.
+- **Stage 4 — implemented locally.** Shared sampling, live charts and automatic reconnection are implemented. The user stopped the performance run early. See the verification record below.
 
 ## Next steps
 
-Stage 4 requires separate approval and covers the shared sampler, live charts and performance measurements.
+Review the stage 5 scope and obtain approval before implementation.
 
 ## MVP 1 — Local system monitor
 
@@ -20,7 +21,7 @@ Stage 4 requires separate approval and covers the shared sampler, live charts an
 | 1 (merged) | CPU, RAM, swap, filesystem and network collectors | Pytest covers units, baselines, counter resets and inaccessible sources. Real measurements are cross-checked on Linux without root, a server or AI |
 | 2 (merged) | FastAPI health and metric routes | Loopback API validates responses, exposes OpenAPI and passes integration tests for successful and partial reads |
 | 3 (PR #5) | React dashboard | Real data, loading and offline states are visible. Type checks, production build and relevant Vitest tests pass |
-| 4 (next) | Shared sampler and live charts | Multiple clients reuse samples. Reconnect and bounded history work. Record a 30-minute run against the [performance targets](PRD.md) |
+| 4 (local) | Shared sampler and live charts | Multiple clients reuse samples. Reconnect and bounded history work. Record a 30-minute run (stopped early at user request) against the [performance targets](PRD.md) |
 | 5 | Processes and End task, Intel GPU and video memory (VRAM), sensors, battery and battery health | Process sorting handles disappearing processes. End task meets the confirmation and process identity checks in [R2](PRD.md). Sensors are discovered dynamically. GPU memory distinguishes dedicated VRAM from shared RAM. Battery health is separate from charge level. Unsupported readings are labeled. See [R3](PRD.md) for measurement criteria |
 
 **Before starting stage 5**, review the planned features with the user and ask whether they want to add anything else. Wait for their reply and approval of the final scope before implementation.
@@ -64,3 +65,10 @@ Stage 4 requires separate approval and covers the shared sampler, live charts an
 - Verified Node.js 24 and npm 11. Reinstalled from the lockfile offline with lifecycle scripts disabled. ESLint, strict TypeScript and the production build passed. All five synthetic Vitest cases passed, covering loading, units, partial failures, rate warm-up, stale data, recovery and cancellation.
 - Checked Firefox headless against the local API in development and production preview. Verified the four cards, network rows and timestamps, checked for horizontal overflow at 360 px and stopped the API to verify both stale and empty disconnected states.
 - Refresh is manual after initial rate warm-up. Multiple clients still affect rate intervals. Continuous updates, charts and the 30-minute performance check remain in stage 4. Other browsers were not tested.
+
+### Stage 4 — 2026-12-22
+
+- Locked backend sync, Ruff lint and formatting passed. All 47 Pytest cases passed, including shared HTTP and WebSocket reads, bounded slow clients, source timeouts, origin checks and disconnect cleanup.
+- ESLint, TypeScript, all six Vitest cases and the production build passed. Vite warned about the 672 kB minified JavaScript bundle (199 kB gzip). Firefox 162 headless showed four charts in production preview, reported disconnection and recovered automatically after an API restart. Other browsers were not checked.
+- The user stopped the planned 30-minute run after about 18 minutes. The retained 10-minute checkpoint covered 600 dashboard updates with no CPU timestamp intervals over 1.5 seconds, a maximum interval of 1.002 seconds and no disconnects. Average backend CPU was 0.98% of one logical CPU and peak RSS was 48.77 MiB. Both were within target for that window. The full 30-minute targets remain unverified.
+- Environment and method: Linux Mint 22.3, 20 logical CPUs, Python 3.12.3, one Uvicorn process, one Firefox dashboard and AI disabled. Core metrics ran every second and disk every 30 seconds. Divide the backend user plus system CPU time delta by elapsed monotonic time and multiply by 100. Read peak RSS from Linux VmHWM and observe changes to the first card's UTC timestamp. The run preceded a close-timeout safeguard and a chart code cleanup.
