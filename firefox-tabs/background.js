@@ -1,5 +1,13 @@
 const dashboardOrigins = new Set(['http://127.0.0.1:4173', 'http://127.0.0.1:5173'])
 
+// Only reuse images Firefox already supplied. A URL could contact the site again.
+function localIcon(source) {
+  if (typeof source !== 'string' || source.length > 131072) return null
+  return /^data:image\/(?:png|jpeg|gif|webp|avif|x-icon|vnd\.microsoft\.icon|svg\+xml)(?:;[^,]*)?,/i.test(source)
+    ? source
+    : null
+}
+
 function describe(tab) {
   if (!tab.url || tab.incognito || !Number.isInteger(tab.id)) return null
   const url = new URL(tab.url)
@@ -7,6 +15,7 @@ function describe(tab) {
   const youtube = url.protocol === 'https:' && /(^|\.)youtube\.com$/.test(url.hostname)
   return {
     id: tab.id,
+    icon: localIcon(tab.favIconUrl),
     windowId: tab.windowId,
     url: tab.url,
     site: youtube ? 'YouTube' : url.hostname,
@@ -14,6 +23,21 @@ function describe(tab) {
     audible: Boolean(tab.audible),
     discarded: Boolean(tab.discarded),
   }
+}
+
+function listTabs(tabs) {
+  const visible = tabs.map(describe).filter(Boolean)
+  const icons = new Map()
+  // Keep the lookup within this query, origin and Firefox container.
+  const key = (tab) => (tab.cookieStoreId || '') + '|' + new URL(tab.url).origin
+  const byId = new Map(tabs.map((tab) => [tab.id, tab]))
+  for (const tab of visible) {
+    if (tab.icon) icons.set(key(byId.get(tab.id)), tab.icon)
+  }
+  for (const tab of visible) {
+    if (!tab.icon) tab.icon = icons.get(key(byId.get(tab.id))) ?? null
+  }
+  return visible
 }
 
 async function handle(message, sender) {
@@ -27,7 +51,7 @@ async function handle(message, sender) {
     return null
   if (message.type === 'list') {
     const tabs = await browser.tabs.query({})
-    return { tabs: tabs.map(describe).filter(Boolean) }
+    return { tabs: listTabs(tabs) }
   }
   if (message.type !== 'close' || !Number.isInteger(message.tab?.id)) return null
   const selected = message.tab

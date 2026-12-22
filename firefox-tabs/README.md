@@ -2,6 +2,14 @@
 
 This optional local extension adds one row per matching Firefox tab in **Processes**. It works in the Firefox profile where you load it, including background tabs. Search any HTTP or HTTPS tab by hostname or title, including [GitHub](http://127.0.0.1:4173/#processes?search=github). Private windows, browser-internal pages and the dashboard are excluded.
 
+Overview, Processes and Browser Tabs show site icons supplied as inline images by Firefox. If Firefox provides no usable inline source (including URL-only and over-128-KiB values), another visible tab from the same origin can supply the image within that query. The extension separates container IDs when available. Missing or undecodable images fall back to [bundled Simple Icons artwork](sites.js) for 35 domains, including [Hugging Face](http://127.0.0.1:4173/#processes?search=huggingface.co), then a site initial. The extension makes no network requests for icons.
+
+To update an already loaded temporary copy, open `about:debugging#/runtime/this-firefox`, click **Reload** next to Linux Insight Tabs and refresh the dashboard.
+
+## Browse by window
+
+**Browser Tabs** and the Firefox table under **Processes** group web tabs as **Window 1**, **Window 2** and so on. Only windows with eligible web tabs are numbered. Sorting and searching preserve these labels. Closing a window or its last eligible tab renumbers the remaining groups. Firefox IDs stay internal. Select a window header or press Enter or Space to collapse or expand its rows. The count excludes private tabs, internal pages and the dashboard. Sorting applies within each window. Search opens matching groups and shows matching and total counts. Clearing search restores the previous collapsed groups until dashboard reload. **Overview** retains a compact read-only list.
+
 ## Load a temporary copy
 
 1. Start the [dashboard](../frontend/README.md) and open Firefox 140 or newer.
@@ -35,13 +43,15 @@ The extension checks for a live user-owned Firefox content process, but cannot i
 
 ## Permissions and limits
 
-Version 1.4 uses Firefox's [tabs permission](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs) for web tab URLs and titles. Only loopback has host permission. The content script renders only on the two local dashboard origins. The extension searches tab titles and hostnames locally and sends no tab inventory to the backend. The dashboard can see whether there is a matching tab. A desktop search still sends the typed query to the local API. The extension checks the selected tab's ID, window, title and URL again immediately before requesting removal. Browser navigation and removal are separate operations. The optional bridge reads Firefox’s own table locally. Title matching uses a new random nonce per request. A trusted local viewer could test guesses against the returned hashes.
+Version 1.9 uses Firefox's [tabs permission](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs) for web tab URLs, titles and icons. Only loopback has host permission. The content script renders only on the two local dashboard origins. The extension searches tab titles and hostnames locally and sends no tab inventory to the backend. The dashboard can see whether there is a matching tab. A desktop search still sends the typed query to the local API. The extension checks the selected tab's ID, window, title and URL again immediately before requesting removal. Browser navigation and removal are separate operations. The optional bridge reads Firefox’s own table locally. Title matching uses a new random nonce per request. A trusted local viewer could test guesses against the returned hashes.
 
 Run these checks from the repository root with Node 24.
 
 ```bash
 node --check firefox-tabs/estimates.js
 node --check firefox-tabs/links.js
+node --check firefox-tabs/sites.js
+node --check firefox-tabs/windows.js
 node --check firefox-tabs/panel.js
 node --check firefox-tabs/background.js
 node --test firefox-tabs/tests/*.mjs

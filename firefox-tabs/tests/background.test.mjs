@@ -74,3 +74,43 @@ test('GitHub and other websites appear without a toolbar action, excluding priva
     ['YouTube', 'YouTube', 'github.com', 'example.org'],
   )
 })
+
+test('only forwards bounded inline tab images without requesting external icons', async () => {
+  const { handle, tabs } = setup()
+  const image = 'data:image/png;base64,AAAA'
+  for (const [source, expected] of [
+    [image, image],
+    ['https://example.org/favicon.ico', null],
+    ['data:text/html,example', null],
+    ['data:image/png;base64,' + 'A'.repeat(131072), null],
+    [undefined, null],
+  ]) {
+    tabs[0] = { ...first, favIconUrl: source }
+    assert.equal((await handle({ type: 'list' }, sender)).tabs[0].icon, expected)
+  }
+})
+
+test('shares inline icons only within the same visible origin and container for one query', async () => {
+  const { handle, tabs } = setup()
+  const icon = 'data:image/png;base64,AAAA'
+  tabs[0] = { ...first, favIconUrl: icon }
+  tabs.push(
+    { ...first, id: 8, cookieStoreId: 'other' },
+    { ...first, id: 9, url: 'http://www.youtube.com/' },
+    { ...first, id: 10, incognito: true, url: tabs[2].url, favIconUrl: icon },
+  )
+  const list = async () => Array.from((await handle({ type: 'list' }, sender)).tabs, t => t.icon)
+  assert.deepEqual(await list(), [icon, icon, null, null, null])
+  tabs.shift()
+  assert.deepEqual(await list(), [null, null, null, null])
+})
+
+test('offline artwork matches Hugging Face and service domains on label boundaries', () => {
+  const source = readFileSync(new URL('../sites.js', import.meta.url), 'utf8')
+  const icon = vm.runInNewContext(source + '\nbundledSiteIcon', {})
+  assert.match(icon('huggingface.co'), /^data:image\/svg\+xml,/)
+  assert.equal(icon('www.huggingface.co'), icon('huggingface.co'))
+  assert.equal(icon('nothuggingface.co'), null)
+  assert.equal(icon('huggingface.co.example.org'), null)
+  assert.notEqual(icon('mail.google.com'), icon('google.com'))
+})

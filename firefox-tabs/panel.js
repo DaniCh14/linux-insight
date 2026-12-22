@@ -7,6 +7,28 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
     node.textContent = text
     return node
   }
+  function siteLabel(tab, compact) {
+    const label = element('span')
+    label.className = 'site-label'
+    const badge = element('span', Array.from(tab.site)[0]?.toUpperCase() || '?')
+    badge.className = 'site-icon'
+    badge.setAttribute('aria-hidden', 'true')
+    function showIcon(source, allowFallback) {
+      if (!source) return
+      const image = element('img')
+      image.alt = ''
+      image.onload = () => badge.replaceChildren(image)
+      if (allowFallback) image.onerror = showLocal
+      image.src = source
+    }
+    function showLocal() {
+      showIcon(bundledSiteIcon(new URL(tab.url).hostname), false)
+    }
+    if (tab.icon) showIcon(tab.icon, true)
+    else showLocal()
+    label.append(badge, element(compact ? 'span' : 'strong', tab.site))
+    return label
+  }
   const heading = element('strong', 'Firefox tabs')
   const note = element(
     'p',
@@ -18,13 +40,54 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
     bulk,
     ' Paste site rows from Shift + Esc to link matching tabs across all windows.',
   )
+  const options = element('details')
+  options.append(element('summary', 'Estimates and PID links'), note, controls)
   const status = element('p')
   status.setAttribute('role', 'status')
   const scroll = element('div')
   const table = element('table')
   table.setAttribute('aria-label', 'Firefox tabs')
   const head = table.createTHead().insertRow()
-  const body = table.createTBody()
+  const rows = new Map()
+  const collapsed = new Set()
+  const searchCollapsed = new Set()
+  let previousSearch = ''
+
+  function windowBody({ windowId, windowNumber, tabs, total }, hidden) {
+    const header = table.createTBody().insertRow()
+    const cell = element('th')
+    cell.colSpan = head.cells.length
+    cell.className = 'window-header'
+    const body = table.createTBody()
+    body.id = 'window-' + windowId
+    const button = element('button')
+    button.setAttribute('aria-controls', body.id)
+    button.dataset.window = windowId
+    const count = tabs.length === total ? String(total) : tabs.length + ' of ' + total
+    button.append(
+      element('strong', 'Window ' + windowNumber),
+      element('span', count + (total === 1 ? ' tab' : ' tabs')),
+    )
+    function update() {
+      body.hidden = hidden.has(windowId)
+      button.setAttribute('aria-expanded', String(!body.hidden))
+    }
+    button.onclick = () => {
+      if (body.hidden) hidden.delete(windowId)
+      else hidden.add(windowId)
+      update()
+    }
+    update()
+    cell.append(button)
+    header.append(cell)
+    return body
+  }
+
+  function clearRows() {
+    rows.clear()
+    while (table.tBodies.length) table.tBodies[0].remove()
+  }
+
   scroll.append(table)
   const links = new ProcessLinks()
   let sort = 'site'
@@ -76,19 +139,40 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
       'style',
       `
     :host {display:block;padding:0 0 14px}
-    :host > strong,p {display:block;padding:0 20px}
+    :host > strong {display:block;font-size:17px;font-weight:620;letter-spacing:-.018em;padding-bottom:10px}
+    details {margin-bottom:14px}
+    summary {font-size:14px;cursor:pointer;color:var(--muted)}
+    :host(.compact) div {max-height:300px}
+    :host(.compact) table {min-width:0}
+    :host(.compact) th {font-weight:400;color:var(--muted);width:40%}
+    :host(.compact) td {font-size:14px}
+    th:first-child {padding-left:0}
+    td:last-child,th:last-child {padding-right:0}
     p {font-size:14px;color:var(--muted);margin:6px 0}
     p:empty {display:none}
     div {overflow:auto;max-height:55vh}
     table {width:100%;min-width:660px;border-collapse:collapse;table-layout:fixed;text-align:right}
     th,td {padding:12px clamp(6px,1.3vw,20px);border-top:1px solid var(--line);overflow-wrap:anywhere}
     th:first-child {text-align:left;width:32%}
+    .site-label {display:flex;align-items:center;gap:8px}
+    .site-icon {display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:5px;
+      background:var(--hover);color:var(--mint);font-size:13px;font-weight:600}
+    .site-icon img {width:18px;height:18px;object-fit:contain}
+    th.window-header {padding:0;background:var(--hover)}
+    .window-header button {display:flex;align-items:center;width:100%;gap:10px;padding:10px 14px;
+      text-align:left;outline-offset:-3px}
+    .window-header button::before {content:'';border:solid var(--mint);border-width:0 2px 2px 0;
+      width:6px;height:6px;transform:rotate(-45deg)}
+    .window-header button[aria-expanded=true]::before {transform:rotate(45deg);margin-bottom:4px}
+    .window-header span {color:var(--muted);font-size:13px}
+    .window-header button:hover strong {color:var(--mint)}
     th p {padding:0;font-weight:400}
-    thead {background:var(--hover);color:var(--muted);font-size:14px;position:sticky;top:0}
-    button {font:inherit;font-size:14px;color:var(--highlight);background:var(--hover);
-      border:none;border-radius:8px;cursor:pointer;padding:7px}
+    thead {background:var(--bg);color:var(--muted);font-size:14px;position:sticky;top:0}
+    button {font:inherit;font-size:14px;color:var(--highlight);background:none;
+      border:none;cursor:pointer;padding:7px 0}
     button:disabled {opacity:.65;cursor:default}
-    td:last-child button {color:var(--warning)}
+    td button {text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--muted)}
+    td:last-child button:hover {color:var(--warning)}
     thead button {color:inherit;font-weight:600}
     [aria-sort=ascending] button::after{content:' ↑'}
     [aria-sort=descending] button::after{content:' ↓'}
@@ -96,20 +180,21 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
   `,
     ),
     heading,
-    note,
-    controls,
+    options,
     status,
     scroll,
   )
 
-  async function closeTab(tab) {
+  async function closeTab(tab, windowNumber) {
     if (
       !window.confirm(
         'Close this ' +
           tab.site +
           ' tab?\n' +
           tab.title.slice(0, 200) +
-          '\nTab ' +
+          '\nWindow ' +
+          windowNumber +
+          ' · Tab ' +
           tab.id +
           ' · Unsaved work may be lost.',
       )
@@ -195,6 +280,7 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
     if (!mount || document.hidden || busy) return
     if (panel.parentNode !== mount) mount.append(panel)
     const request = ++generation
+    const compact = mount.dataset.compact === 'true'
     const term = mount.dataset.search || ''
     try {
       const result = await browser.runtime.sendMessage({ type: 'list' })
@@ -220,9 +306,20 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
         if (x == null || y == null) return Number(x == null) - Number(y == null)
         return (ascending ? 1 : -1) * (typeof x === 'string' ? x.localeCompare(y) : x - y)
       })
+      const groups = groupWindows(result.tabs, tabs)
+      const activeIds = new Set(groups.map((group) => group.windowId))
+      if (term !== previousSearch) searchCollapsed.clear()
+      previousSearch = term
+      for (const hidden of [collapsed, searchCollapsed]) {
+        for (const id of hidden) if (!activeIds.has(id)) hidden.delete(id)
+      }
+      const visibleGroups = groups.filter((group) => group.tabs.length)
       mount.dataset.connected = 'true'
       mount.dataset.found = String(tabs.length > 0)
       const key = JSON.stringify([
+        compact,
+        term,
+        visibleGroups.map((group) => [group.windowId, group.windowNumber, group.total]),
         sort,
         ascending,
         tabs.map((t) => [
@@ -235,68 +332,110 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
       ])
       if (key !== rendered) {
         rendered = key
-        heading.textContent = 'Firefox tabs · ' + tabs.length
-        scroll.hidden = controls.hidden = note.hidden = !tabs.length
+        panel.classList.toggle('compact', compact)
+        heading.textContent = 'Firefox tabs (' + tabs.length + ')'
+        table.tHead.hidden = status.hidden = compact
+        options.hidden = compact || !tabs.length
+        scroll.hidden = !tabs.length
         for (const th of head.querySelectorAll('[data-key]')) {
           th.setAttribute(
             'aria-sort',
             th.dataset.key === sort ? (ascending ? 'ascending' : 'descending') : 'none',
           )
         }
-        body.replaceChildren()
-        for (const tab of tabs) {
-          const row = body.insertRow()
-          const detail = element('th')
-          detail.scope = 'row'
-          detail.append(
-            element('strong', tab.site),
-            element('p', tab.title),
-            element(
-              'p',
-              'Window ' +
-                tab.windowId +
-                ' · Tab ' +
-                tab.id +
-                (tab.audible ? ' · Playing audio' : '') +
-                (tab.discarded ? ' · Unloaded · No readings' : ''),
-            ),
-          )
-          row.append(detail)
-          const process = linked.get(tab.id)
-          if (!process && estimates.has(tab.id)) {
-            const count = estimates.get(tab.id).count
+        const focusedWindow = root.activeElement?.dataset.window
+        clearRows()
+        const sections = compact ? [{ tabs }] : visibleGroups
+        for (const group of sections) {
+          const body = compact
+            ? table.createTBody()
+            : windowBody(group, term ? searchCollapsed : collapsed)
+          for (const tab of group.tabs) {
+            const row = body.insertRow()
+            rows.set(tab.id, row)
+            const detail = element('th')
+            detail.scope = 'row'
+            detail.append(siteLabel(tab, compact))
+            if (compact) {
+              detail.title = tab.title
+              row.append(detail)
+              row.insertCell()
+              continue
+            }
             detail.append(
+              element('p', tab.title),
               element(
                 'p',
-                count > 1
-                  ? 'Per-tab range · ' + count + ' loaded tabs with this title'
-                  : 'Firefox estimate',
+                'Tab ' +
+                  tab.id +
+                  (tab.audible ? ' · Playing audio' : '') +
+                  (tab.discarded ? ' · Unloaded · No readings' : ''),
               ),
             )
+            row.append(detail)
+            const process = linked.get(tab.id)
+            if (!process && estimates.has(tab.id)) {
+              const count = estimates.get(tab.id).count
+              detail.append(
+                element(
+                  'p',
+                  count > 1
+                    ? 'Per-tab range · ' + count + ' loaded tabs with this title'
+                    : 'Firefox estimate',
+                ),
+              )
+            }
+            if (process && counts.get(process.pid) > 1) {
+              detail.append(
+                element('p', 'Shared PID · ' + counts.get(process.pid) + ' linked tabs'),
+              )
+            }
+            const link = action(row, process ? String(process.pid) : 'Link PID', () =>
+              linkProcess(tab, mount),
+            )
+            link.disabled = !processes || tab.discarded
+            link.title = process
+              ? 'Change or remove manual PID link'
+              : 'Link a Firefox content process'
+            row.insertCell()
+            row.insertCell()
+            action(row, 'Close tab', () => closeTab(tab, group.windowNumber))
           }
-          if (process && counts.get(process.pid) > 1) {
-            detail.append(element('p', 'Shared PID · ' + counts.get(process.pid) + ' linked tabs'))
-          }
-          const link = action(row, process ? String(process.pid) : 'Link PID', () =>
-            linkProcess(tab, mount),
-          )
-          link.disabled = !processes || tab.discarded
-          link.title = process
-            ? 'Change or remove manual PID link'
-            : 'Link a Firefox content process'
-          row.insertCell()
-          row.insertCell()
-          action(row, 'Close tab', () => closeTab(tab))
+        }
+        if (focusedWindow) {
+          table
+            .querySelector('[data-window="' + focusedWindow + '"]')
+            ?.focus({ preventScroll: true })
         }
       }
-      tabs.forEach((tab, i) => {
+      tabs.forEach((tab) => {
+        const row = rows.get(tab.id)
         const process = reading(tab)
-        body.rows[i].cells[2].textContent = process?.cpuLabel ?? '—'
-        body.rows[i].cells[3].textContent = process?.ramLabel ?? '—'
+        if (compact) {
+          const label = linked.has(tab.id)
+            ? 'Process · '
+            : estimates.get(tab.id)?.count > 1
+              ? 'Range · '
+              : ''
+          row.cells[1].textContent = tab.discarded
+            ? 'Unloaded'
+            : !process
+              ? 'Unavailable'
+              : label +
+                [
+                  process.cpuLabel && process.cpuLabel !== '—'
+                    ? process.cpuLabel + ' CPU'
+                    : 'CPU unavailable',
+                  process.ramLabel ?? '—',
+                ].join(', ')
+          return
+        }
+        row.cells[2].textContent = process?.cpuLabel ?? '—'
+        row.cells[3].textContent = process?.ramLabel ?? '—'
       })
     } catch {
       rendered = ''
-      body.replaceChildren()
+      clearRows()
       delete mount.dataset.connected
       delete mount.dataset.found
       status.textContent = 'Reconnect the extension and reload the dashboard.'
