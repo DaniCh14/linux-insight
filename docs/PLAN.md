@@ -8,11 +8,11 @@ Work through one approved stage at a time. Use one branch per stage, starting fr
 - **Stage 1 — merged into `main` in PR #2.** Implemented and verified five independent reads for CPU, RAM, swap, filesystem capacity and per-interface traffic. The [backend guide](../backend/README.md) includes a runnable example. [Decisions D13–D17](DECISIONS.md) explain the measurement contract.
 - **Stage 2 — merged into `main` in PR #3.** The [backend guide](../backend/README.md) documents the offline FastAPI server, response contract and local access limits.
 - **Stage 3 — merged into `main` in PR #5.** The [frontend guide](../frontend/README.md) covers the React dashboard, manual refresh and recovery.
-- **Stage 4 — implemented locally.** Shared sampling, live charts and automatic reconnection are implemented. The user stopped the performance run early. See the verification record below.
+- **Stage 4 — [interactive demo published](https://github.com/DaniCh14/linux-insight/releases/tag/stage-4-demo).** Shared sampling, live charts and automatic reconnection are implemented. The user stopped the performance run early. See the verification record below.
 
 ## Next steps
 
-Review the stage 5 scope and obtain approval before implementation.
+The user approved the expanded stage 5 scope on 2026-12-22. Start from an up-to-date `main` containing the stage 4 sampler and dashboard.
 
 ## MVP 1 — Local system monitor
 
@@ -21,10 +21,16 @@ Review the stage 5 scope and obtain approval before implementation.
 | 1 (merged) | CPU, RAM, swap, filesystem and network collectors | Pytest covers units, baselines, counter resets and inaccessible sources. Real measurements are cross-checked on Linux without root, a server or AI |
 | 2 (merged) | FastAPI health and metric routes | Loopback API validates responses, exposes OpenAPI and passes integration tests for successful and partial reads |
 | 3 (PR #5) | React dashboard | Real data, loading and offline states are visible. Type checks, production build and relevant Vitest tests pass |
-| 4 (local) | Shared sampler and live charts | Multiple clients reuse samples. Reconnect and bounded history work. Record a 30-minute run (stopped early at user request) against the [performance targets](PRD.md) |
-| 5 | Processes and End task, Intel GPU and video memory (VRAM), sensors, battery and battery health | Process sorting handles disappearing processes. End task meets the confirmation and process identity checks in [R2](PRD.md). Sensors are discovered dynamically. GPU memory distinguishes dedicated VRAM from shared RAM. Battery health is separate from charge level. Unsupported readings are labeled. See [R3](PRD.md) for measurement criteria |
+| 4 (demo) | Shared sampler and live charts | Multiple clients reuse samples. Reconnect and bounded history work. Record a 30-minute run (stopped early at user request) against the [performance targets](PRD.md) |
+| 5 (scope approved) | Dashboard redesign, process management, hardware details, live resource metrics and update settings | Meet the stage 5 checks below and the [process and hardware requirements](PRD.md). Preserve offline operation and shared sampling |
 
-**Before starting stage 5**, review the planned features with the user and ask whether they want to add anything else. Wait for their reply and approval of the final scope before implementation.
+### Stage 5 acceptance checks
+
+- **Dashboard.** Use an icon sidebar with accessible names, light and dark themes, customizable resource colors and reorderable panels. Show larger live charts with timestamps, units and values on hover and keyboard focus. Verify narrow layouts, contrast, keyboard navigation, stale data and reconnect gaps.
+- **Processes.** Sort processes and rank the applications using the most CPU and RAM. Handle disappearing processes. Verify confirmation, ownership and identity checks for End task and Force stop under R2.
+- **Hardware.** Show component details, uptime, utilization and frequency per logical CPU, Intel GPU utilization and memory, temperatures, fan speeds, battery charge and battery health. Check dynamic discovery, missing sources and denied access under R3.
+- **Storage and network.** Verify SSD read/write rates, received and transmitted traffic and reported link speed. Cover warm-up, zero activity, counter resets and disappearing interfaces.
+- **Update settings.** Allow users to change the dashboard refresh interval. Verify multiple clients share the sampler, history stays bounded, slower measurements retain their timestamps and intentional display intervals do not create false gaps.
 
 ## MVP 2 — Diagnostics
 
