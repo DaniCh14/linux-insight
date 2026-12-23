@@ -10,6 +10,14 @@ To update an already loaded temporary copy, open `about:debugging#/runtime/this-
 
 **Browser Tabs** and the Firefox table under **Processes** group web tabs as **Window 1**, **Window 2** and so on. Only windows with eligible web tabs are numbered. Sorting and searching preserve these labels. Closing a window or its last eligible tab renumbers the remaining groups. Firefox IDs stay internal. Select a window header or press Enter or Space to collapse or expand its rows. The count excludes private tabs, internal pages and the dashboard. Sorting applies within each window. Search opens matching groups and shows matching and total counts. Clearing search restores the previous collapsed groups until dashboard reload. **Overview** retains a compact read-only list.
 
+## Desktop launcher
+
+On X11 with Firefox as the default browser, open [Linux Insight](../README.md#open-from-the-desktop) and choose **Enable Firefox tabs** once. This enables desktop accessibility, which can expose interface contents to other local apps. The launcher remembers the choice in `~/.config/linux-insight/firefox` under the default configuration path. Choose **Skip** to leave accessibility unchanged. Remove the preference file to choose again. To turn accessibility off separately, if you do not need it for other tools, run `gsettings set org.gnome.desktop.interface toolkit-accessibility false`.
+
+After restarting Firefox, launch Linux Insight again. Allow the Firefox debugging window and file picker to finish without switching focus. The [session helper](session.py) loads the temporary extension once per browser session and opens Process Manager. You can close the debugging window after installation. Keep Process Manager visible in its own unminimized window with site groups expanded. Use the newly opened dashboard or refresh older dashboard tabs. The launcher reconnects its own API when the Firefox process changes. Stop any manually started API before launching if you want automatic estimates.
+
+This workflow targets a single Firefox session in English on Linux X11, the GTK file picker, Zenity and system Python with PyGObject, AT-SPI and python3-xlib. Firefox may need a restart after enabling accessibility. If setup fails or the add-on was removed during the session, use the manual instructions below. No signed add-on or remote debugging server is required.
+
 ## Load a temporary copy
 
 1. Start the [dashboard](../frontend/README.md) and open Firefox 140 or newer.

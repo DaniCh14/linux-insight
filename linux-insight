@@ -74,8 +74,46 @@ start() {
     fail "Could not reach $url. Check port availability and dependencies for $unit."
 }
 
-start backend http://127.0.0.1:8000/api/v1/health '"status":"ok"' \
-    "$root/backend/.venv/bin/python" -m app.api.main
+firefox_enabled() {
+    local config="${XDG_CONFIG_HOME:-$HOME/.config}/linux-insight"
+    [[ ${XDG_SESSION_TYPE:-} == x11 ]] || return 1
+    [[ $(xdg-settings get default-web-browser) == firefox.desktop ]] || return 1
+    if [[ ! -f $config/firefox ]]; then
+        command -v zenity >/dev/null || return 1
+        mkdir -p "$config" || return 1
+        if zenity --question --title="Linux Insight" --width=430 \
+            --ok-label="Enable Firefox tabs" --cancel-label="Skip" \
+            --text="Load Linux Insight Tabs at launch and open Firefox Process Manager for CPU and RAM estimates? The local extension can read and close web tabs. Enabling desktop accessibility lets other local applications inspect your interface. This setting stays on until you disable it."; then
+            gsettings set org.gnome.desktop.interface toolkit-accessibility true || return 1
+            echo enabled > "$config/firefox" || return 1
+        else
+            echo disabled > "$config/firefox"
+            return 1
+        fi
+    fi
+    [[ $(<"$config/firefox") == enabled ]] &&
+        [[ $(gsettings get org.gnome.desktop.interface toolkit-accessibility) == true ]]
+}
+
+backend=("$root/backend/.venv/bin/python" -m app.api.main)
+if firefox_enabled; then
+    if ! pgrep -u "$UID" -x 'firefox(-bin)?' >/dev/null; then
+        firefox --new-window 'about:debugging#/runtime/this-firefox' 9>&- >/dev/null 2>&1 &
+    fi
+    if pid=$(timeout 30 /usr/bin/python3 -I "$root/firefox-tabs/session.py" 2>/dev/null) &&
+        [[ $pid =~ ^[1-9][0-9]*$ ]]; then
+        binding="LINUX_INSIGHT_FIREFOX_PID=$pid"
+        backend=(/usr/bin/env "$binding" "${backend[@]}")
+        if systemctl --user is-active --quiet linux-insight-backend &&
+            ! systemctl --user show -p ExecStart --value linux-insight-backend | grep -Fq "$binding "; then
+            systemctl --user stop linux-insight-backend || fail "Could not reconnect Firefox."
+        fi
+    else
+        notify-send "Linux Insight" "Firefox setup incomplete. Check the add-on and Process Manager windows." || true
+    fi
+fi
+
+start backend http://127.0.0.1:8000/api/v1/health '"status":"ok"' "${backend[@]}"
 start frontend "$dashboard" 'Linux Insight</title>' \
     "$root/frontend/node_modules/.bin/vite"
 
