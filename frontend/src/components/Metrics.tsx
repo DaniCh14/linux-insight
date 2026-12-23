@@ -10,6 +10,16 @@ const labels: Record<RateStatus, string> = {
   invalid_interval: 'Invalid interval',
 }
 
+export function cpuCounts(info: Metrics['processor']['value']) {
+  if (!info?.cores.length) return ''
+  const logical = info.cores.length
+  const physical = info.physical_cores
+  return [
+    physical && physical + (physical === 1 ? ' physical core' : ' physical cores'),
+    logical + (logical === 1 ? ' logical CPU' : ' logical CPUs'),
+  ].filter(Boolean).join(' · ')
+}
+
 export function bytes(value: number) {
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB']
   let index = 0
@@ -143,9 +153,7 @@ export function ResourceCard({
             !cpu.value
               ? failure(cpu.error)
               : cpu.value.status === 'ok'
-                ? data.processor.value?.cores.length
-                  ? data.processor.value.cores.length + ' logical CPUs'
-                  : 'Across all logical CPUs'
+                ? cpuCounts(data.processor.value) || 'Across all logical CPUs'
                 : labels[cpu.value.status]
           }
         />

@@ -242,8 +242,10 @@ h2 svg {
   gap: 16px;
   align-items: start;
 }
-.stats {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+@media (min-width: 1150px) {
+  .stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 .stats section {
   justify-content: start;

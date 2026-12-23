@@ -268,3 +268,21 @@ def test_dashboard_owner(tmp_path, monkeypatch):
     ):
         table.write_text("header\n" + rows)
         assert not check(43210, 4173, 8000)
+
+
+def test_physical_cores_group_threads_and_track_online_cpus():
+    stat = hw.PROC / "stat"
+    rows = [f"cpu{i} 1 0 0 2 0 0 0 0" for i in (0, 1, 4, 7)]
+    for index, siblings in ((0, "0,4"), (1, "1"), (4, "0,4")):
+        path = hw.SYS / f"devices/system/cpu/cpu{index}/topology"
+        write(path / "core_cpus_list", siblings)
+    write(stat, "\n".join(rows[:3]))
+    first = hw.collect_cores()
+    assert first.value["physical_cores"] == 2
+    assert len(first.value["cores"]) == 3
+    write(stat, "\n".join(rows))
+    partial = hw.collect_cores(first)
+    assert partial.value["physical_cores"] is None
+    assert len(partial.value["cores"]) == 4
+    write(stat, rows[1])
+    assert hw.collect_cores(partial).value["physical_cores"] == 1

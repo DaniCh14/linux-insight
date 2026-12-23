@@ -15,7 +15,7 @@ import {
 import { Chart } from './Chart'
 import type { History } from '../hooks/useMetrics'
 import type { Metrics } from '../types/metrics'
-import { Timestamp, Traffic, ResourceCard, bytes, rate, failure } from './Metrics'
+import { Timestamp, Traffic, ResourceCard, bytes, cpuCounts, rate, failure } from './Metrics'
 
 const pct = (v: number | null) => (v === null ? 'Unavailable' : v.toFixed(1) + '%')
 const size = (v: number | null | undefined) => (v == null ? 'Unavailable' : bytes(v))
@@ -101,10 +101,7 @@ export function systemSummary(processor: Metrics['processor'], overview: boolean
   const info = processor.value
   if (!info) return failure(processor.error)
   const model = info.model?.match(/\bi[3579]-[\w]+/i)?.[0] ?? info.model ?? 'Processor'
-  if (!overview)
-    return [model, info.cores.length && info.cores.length + ' logical CPUs']
-      .filter(Boolean)
-      .join(', ')
+  if (!overview) return [model, cpuCounts(info)].filter(Boolean).join(', ')
   return info.uptime_seconds == null
     ? model
     : model + ', running for ' + formatUptime(info.uptime_seconds)
@@ -297,6 +294,13 @@ export function Hardware({
                 ? Math.round(Math.min(...clocks)) + ' – ' + Math.round(Math.max(...clocks)) + ' MHz'
                 : 'Unavailable'}
             </p>
+          </div>
+        </section>
+        <section className="card">
+          <Cpu />
+          <div>
+            <h2>Physical cores</h2>
+            <p>{processor.value?.physical_cores ?? failure(processor.error)}</p>
           </div>
         </section>
         <section className="card">

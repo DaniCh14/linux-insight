@@ -456,3 +456,26 @@ test('shows local boot time from the sample consistently across views', () => {
   expect(screen.getByText('2d 4 h 20 min')).toBeTruthy()
   checkBoot()
 })
+
+test('distinguishes physical cores from logical CPUs and tolerates missing topology', () => {
+  const cores = ['cpu0', 'cpu1', 'cpu4'].map((name) => ({
+    name, usage_percent: 5, frequency_mhz: null, policy_cpus: null,
+  }))
+  const processor = {
+    ...ok,
+    value: { model: 'Example', cores, physical_cores: 2, uptime_seconds: 30 },
+  }
+  render(<Dashboard />)
+  sockets[0]!.sendSample({ ...snapshot, processor })
+  expect(screen.getByText('2 physical cores · 3 logical CPUs')).toBeTruthy()
+  fireEvent.click(screen.getByText('CPU & RAM'))
+  const stat = (name: string) => screen.getByRole('heading', { name }).nextElementSibling?.textContent
+  expect(stat('Physical cores')).toBe('2')
+  expect(stat('Logical CPUs')).toBe('3')
+  sockets[0]!.sendSample({
+    ...next(1),
+    processor: { ...ok, value: { ...processor.value, physical_cores: null } },
+  })
+  expect(stat('Physical cores')).toBe('Unavailable')
+  expect(stat('Logical CPUs')).toBe('3')
+})

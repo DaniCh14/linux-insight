@@ -93,6 +93,15 @@ def collect_sensors():
     return read_sample(read)
 
 
+def physical_core_count(names):
+    # All online threads of one core share the same system-wide sibling list.
+    groups = {
+        text(SYS / "devices/system/cpu" / name / "topology/core_cpus_list")
+        for name in names
+    }
+    return len(groups) if groups and None not in groups else None
+
+
 def collect_cores(previous=None):
     def read():
         old = previous.value if previous else None
@@ -147,6 +156,9 @@ def collect_cores(previous=None):
             "uptime_seconds": duration,
             "booted_at": booted_at,
             "uptime_source": source,
+            "physical_cores": physical_core_count(times)
+            if refresh or times.keys() != baseline.keys()
+            else old["physical_cores"],
             "cores": cores,
             "times": times,
         }
