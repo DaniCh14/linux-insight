@@ -2,13 +2,13 @@
 
 This optional local extension adds one row per matching Firefox tab in **Processes**. It works in the Firefox profile where you load it, including background tabs. Search any HTTP or HTTPS tab by hostname or title, including [GitHub](http://127.0.0.1:4173/#processes?search=github). Private windows, browser-internal pages and the dashboard are excluded.
 
-Overview, Processes and Browser Tabs show site icons supplied as inline images by Firefox. If Firefox provides no usable inline source (including URL-only and over-128-KiB values), another visible tab from the same origin can supply the image within that query. The extension separates container IDs when available. Missing or undecodable images fall back to [bundled Simple Icons artwork](sites.js) for 35 domains, including [Hugging Face](http://127.0.0.1:4173/#processes?search=huggingface.co), then a site initial. The extension makes no network requests for icons.
+Overview and Processes show site icons supplied as inline images by Firefox. If Firefox provides no usable inline source (including URL-only and over-128-KiB values), another visible tab from the same origin can supply the image within that query. The extension separates container IDs when available. Missing or undecodable images fall back to [bundled Simple Icons artwork](sites.js) for 35 domains, including [Hugging Face](http://127.0.0.1:4173/#processes?search=huggingface.co), then a site initial. The extension makes no network requests for icons.
 
 To update an already loaded temporary copy, open `about:debugging#/runtime/this-firefox`, click **Reload** next to Linux Insight Tabs and refresh the dashboard.
 
 ## Browse by window
 
-**Browser Tabs** and the Firefox table under **Processes** group web tabs as **Window 1**, **Window 2** and so on. Only windows with eligible web tabs are numbered. Sorting and searching preserve these labels. Closing a window or its last eligible tab renumbers the remaining groups. Firefox IDs stay internal. Select a window header or press Enter or Space to collapse or expand its rows. The count excludes private tabs, internal pages and the dashboard. Sorting applies within each window. Search opens matching groups and shows matching and total counts. Clearing search restores the previous collapsed groups until dashboard reload. **Overview** retains a compact read-only list.
+The **Firefox Tabs** filter under **Processes** groups web tabs as **Window 1**, **Window 2** and so on. Only windows with eligible web tabs are numbered. Sorting and searching preserve these labels. Closing a window or its last eligible tab renumbers the remaining groups. Firefox IDs stay internal. Select a window header or press Enter or Space to collapse or expand its rows. The count excludes private tabs, internal pages and the dashboard. Sorting applies within each window. Search opens matching groups and shows matching and total counts. Clearing search restores the previous collapsed groups until dashboard reload. **Overview** retains a compact read-only list.
 
 ## Desktop launcher
 

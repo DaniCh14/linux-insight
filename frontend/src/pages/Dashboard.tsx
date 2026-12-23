@@ -7,7 +7,6 @@ import {
   HardDrive,
   Zap,
   Settings,
-  Flame,
   SlidersHorizontal,
   GripVertical,
   RefreshCw,
@@ -27,7 +26,6 @@ const groups = [
     [
       ['Overview', House],
       ['Processes', Activity],
-      ['Browser Tabs', Flame],
     ],
   ],
   [
@@ -43,7 +41,6 @@ const groups = [
 ] as const
 type Page = (typeof groups)[number][1][number][0]
 const titles: Partial<Record<Page, string>> = {
-  Processes: 'Processes & Browser Tabs',
   Settings: 'Settings & Preferences',
   'Power & Thermals': 'Power & Thermals · Sensors',
   'CPU & RAM': 'Hardware · CPU & RAM',
@@ -264,22 +261,17 @@ export function Dashboard() {
             <Drives sample={data.drives} />
           </>
         )}
-        {data &&
-          page !== 'Overview' &&
-          page !== 'Settings' &&
-          page !== 'Processes' &&
-          page !== 'Browser Tabs' && (
-            <Hardware
-              page={page}
-              data={data}
-              history={history}
-              color={palette[colors.CPU][light ? 1 : 0]}
-            />
-          )}
-        {data && (page === 'Processes' || page === 'Browser Tabs') && (
+        {data && page !== 'Overview' && page !== 'Settings' && page !== 'Processes' && (
+          <Hardware
+            page={page}
+            data={data}
+            history={history}
+            color={palette[colors.CPU][light ? 1 : 0]}
+          />
+        )}
+        {data && page === 'Processes' && (
           <Processes
-            key={page + initialSearch}
-            tabsOnly={page === 'Browser Tabs'}
+            key={initialSearch}
             initialSearch={initialSearch ?? ''}
             sample={data.processes}
             live={state === 'fresh'}

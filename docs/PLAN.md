@@ -116,3 +116,7 @@ Stage 5 is closed on its local branch. Review the outstanding performance target
 - The user closed the expanded scope approved on 2026-12-22. The implementation and verification results above are saved on `stage-5-dashboard`.
 - Fan speed remains unavailable on the tested Acer Aspire A17-51M. Linux exposed no hwmon RPM reading. The firmware lists a fan speed label but returns no data through that interface. No direct EC register access was added.
 - The short CPU check exceeded the target. The full 30-minute performance run remains outstanding. The Firefox recovery checks did not reproduce the persistent freeze reported after restoring Process Manager.
+
+### Stage 5 navigation follow-up — 2026-12-23
+
+- Removed the duplicate Browser Tabs page. Processes retains the Firefox Tabs filter and Overview keeps its compact list. ESLint, TypeScript, all 15 Vitest cases and the production build passed. Chromium verified live navigation and layout at 360 and 1280 px and a simulated WebSocket disconnect on the Processes link. The Firefox extension was not retested.

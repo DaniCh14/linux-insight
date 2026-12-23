@@ -227,6 +227,7 @@ test('groups apps, sorts individual processes, cancels and separately confirms f
   render(<Dashboard />)
   sockets[0]!.sendSample({ ...snapshot, processes })
   fireEvent.click(screen.getByText('Processes'))
+  expect(screen.queryByRole('button', { name: 'Browser Tabs' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'System' }))
   expect(screen.queryByText('End task')).toBeNull()
   fireEvent.click(screen.getByText('User'))

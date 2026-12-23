@@ -158,15 +158,13 @@ export function Processes({
   sample,
   live,
   initialSearch,
-  tabsOnly,
 }: {
   sample: Metrics['processes']
   live: boolean
   initialSearch: string
-  tabsOnly: boolean
 }) {
   const [filter, setFilter] = useState('All')
-  const browser = tabsOnly || filter === 'Firefox Tabs'
+  const browser = filter === 'Firefox Tabs'
   const [sort, setSort] = useState<Sort>('cpu_percent')
   const [ascending, setAscending] = useState(false)
   const [query, setQuery] = useState(initialSearch)
@@ -219,15 +217,13 @@ export function Processes({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-          {!tabsOnly && (
-            <div className="filters">
-              {['All', 'Firefox Tabs', 'System', 'User'].map((name) => (
-                <button key={name} aria-pressed={name === filter} onClick={() => setFilter(name)}>
-                  {name}
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="filters">
+            {['All', 'Firefox Tabs', 'System', 'User'].map((name) => (
+              <button key={name} aria-pressed={name === filter} onClick={() => setFilter(name)}>
+                {name}
+              </button>
+            ))}
+          </div>
         </div>
         {(browser || filter === 'All') && <FirefoxTabs sample={sample} live={live} term={term} />}
         {browser && (
