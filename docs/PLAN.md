@@ -9,11 +9,11 @@ Work through one approved stage at a time. Use one branch per stage, starting fr
 - **Stage 2 — merged into `main` in PR #3.** The [backend guide](../backend/README.md) documents the offline FastAPI server, response contract and local access limits.
 - **Stage 3 — merged into `main` in PR #5.** The [frontend guide](../frontend/README.md) covers the React dashboard, manual refresh and recovery.
 - **Stage 4 — [interactive demo published](https://github.com/DaniCh14/linux-insight/releases/tag/stage-4-demo).** Shared sampling, live charts and automatic reconnection are implemented. The user stopped the performance run early. See the verification record below.
-- **Stage 5 — implemented locally.** The dashboard, manual process controls, hardware details, device rates and viewer settings are on `stage-5-dashboard`. See verification below.
+- **Stage 5 — completed locally on 2026-12-23.** The dashboard, manual process controls, hardware details, device rates and viewer settings are on `stage-5-dashboard`. See verification below.
 
 ## Next steps
 
-The user approved the expanded stage 5 scope on 2026-12-22. Review the local changes and outstanding performance target before publication. Later stages require separate approval.
+Stage 5 is closed on its local branch. Review the outstanding performance targets before publication. Publishing, merging into `main` and starting the next stage each require separate approval.
 
 ## MVP 1 — Local system monitor
 
@@ -23,7 +23,7 @@ The user approved the expanded stage 5 scope on 2026-12-22. Review the local cha
 | 2 (merged) | FastAPI health and metric routes | Loopback API validates responses, exposes OpenAPI and passes integration tests for successful and partial reads |
 | 3 (PR #5) | React dashboard | Real data, loading and offline states are visible. Type checks, production build and relevant Vitest tests pass |
 | 4 (demo) | Shared sampler and live charts | Multiple clients reuse samples. Reconnect and bounded history work. Record a 30-minute run (stopped early at user request) against the [performance targets](PRD.md) |
-| 5 (implemented locally) | Dashboard redesign, process management, hardware details, live resource metrics and update settings | Meet the stage 5 checks below and the [process and hardware requirements](PRD.md). Preserve offline operation and shared sampling |
+| 5 (completed locally) | Dashboard redesign, process management, hardware details, live resource metrics and update settings | Meet the stage 5 checks below and the [process and hardware requirements](PRD.md). Preserve offline operation and shared sampling |
 
 ### Stage 5 acceptance checks
 
@@ -110,3 +110,9 @@ The user approved the expanded stage 5 scope on 2026-12-22. Review the local cha
 - Stage 5 [Firefox window recovery](../firefox-tabs/README.md#desktop-launcher) restores the two-window launcher. In Firefox 162.0.1 under Xephyr and Metacity, a synthetic tab changed between samples before and after minimization. Direct AT-SPI reads bypassing visibility checks returned unchanged rows across five minimized samples. The collector keeps its visibility checks. With a fresh profile and synthetic dashboard, the helper installed the extension, restored the minimized manager and reused both windows on repeat launch. A reused test profile also restored an unrelated window. Existing windows are preserved. Bash syntax, simulated startup, dashboard failure and disabled integration, Ruff, nine helper tests, six JavaScript syntax checks and 17 extension tests passed. The live desktop shortcut and personal profile were not tested.
 - Stage 5 [Firefox estimates](../firefox-tabs/README.md#desktop-launcher) pause on detected minimization and request a new sample on restoration. Six syntax checks, 19 Node tests and nine launcher helper tests passed. A synthetic jsdom dashboard resumed twice. In isolated Firefox under Xephyr, the collector returned no sample while minimized and changing results after restoration with 19 synthetic tabs. The persistent failure was not reproduced. The updated extension and collector were tested separately. The personal profile was untouched.
 - Stage 5 CPU counts use online thread groups from sysfs. The local API matched lscpu. Chromium verified Overview and CPU & RAM with the live service, checked layout at 360 and 1280 px and showed the disconnected warning with a simulated socket failure. Ruff, formatting, 78 backend tests, ESLint, TypeScript, 15 frontend tests and the production build passed. Missing topology leaves physical cores unavailable. Firefox was not retested for this change.
+
+### Stage 5 closeout — 2026-12-23
+
+- The user closed the expanded scope approved on 2026-12-22. The implementation and verification results above are saved on `stage-5-dashboard`.
+- Fan speed remains unavailable on the tested Acer Aspire A17-51M. Linux exposed no hwmon RPM reading. The firmware lists a fan speed label but returns no data through that interface. No direct EC register access was added.
+- The short CPU check exceeded the target. The full 30-minute performance run remains outstanding. The Firefox recovery checks did not reproduce the persistent freeze reported after restoring Process Manager.
