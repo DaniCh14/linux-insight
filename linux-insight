@@ -101,10 +101,12 @@ reuse=false
 refresh=()
 if firefox_enabled; then
     reuse=true
+    startup=()
     if ! pgrep -u "$UID" -x 'firefox(-bin)?' >/dev/null; then
+        startup=(--starting)
         firefox --new-window 'about:processes?groupby=tab' 9>&- >/dev/null 2>&1 &
     fi
-    result=$(timeout 45 "${helper[@]}" 2>/dev/null) || true
+    result=$(timeout 45 "${helper[@]}" "${startup[@]}" 2>/dev/null) || true
     if [[ $result == reload* ]]; then
         refresh=(--reload)
     fi
@@ -127,10 +129,8 @@ start frontend "$dashboard" 'Linux Insight</title>' \
 
 started=()
 if $reuse; then
-    if timeout 20 "${helper[@]}" --dashboard "${refresh[@]}" 2>/dev/null; then
-        exit 0
-    else
-        notify-send "Linux Insight" "Could not select the dashboard. Trying the default browser." || true
-    fi
+    timeout 20 "${helper[@]}" --dashboard "${refresh[@]}" 2>/dev/null ||
+        fail "Could not select the dashboard. Check Firefox before opening $dashboard."
+else
+    xdg-open "$dashboard" 9>&- || fail "Open $dashboard in your browser."
 fi
-xdg-open "$dashboard" 9>&- || fail "Open $dashboard in your browser."

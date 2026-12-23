@@ -62,25 +62,73 @@ class SessionTests(unittest.TestCase):
             session["show_dashboard"](app, False)
             helpers["new_window"].assert_called_once_with(app, dashboard)
 
-    def test_setup_cleanup_requires_one_tab_and_unchanged_document(self):
-        app, page, tab, button = Mock(), Mock(), Mock(), Mock()
-        tab.get_role_name.return_value = "page tab"
-        button.get_role_name.return_value = "push button"
-        button.get_name.return_value = "Close tab"
+    def test_startup_waits_for_requested_manager_even_on_timeout(self):
+        with patch.dict(
+            helpers, wait=Mock(side_effect=TimeoutError), new_window=Mock()
+        ):
+            with self.assertRaises(TimeoutError):
+                session["show_manager"](Mock(), True)
+            helpers["new_window"].assert_not_called()
+
+    def test_open_only_missing_manager(self):
+        app, page = Mock(), Mock()
         with patch.dict(
             helpers,
+            find_page=Mock(side_effect=[page, None]),
+            new_window=Mock(return_value=page),
             frame_of=Mock(),
-            controls=Mock(return_value=[tab, tab]),
+            activate=Mock(),
+        ):
+            session["show_manager"](app, False)
+            helpers["new_window"].assert_not_called()
+            session["show_manager"](app, False)
+            helpers["new_window"].assert_called_once_with(app, session["MANAGER"])
+
+    def test_temporary_tab_cleanup_on_install_failure(self):
+        app, manager, frame, page = Mock(), Mock(), Mock(), Mock()
+        previous = [Mock()]
+        with patch.dict(
+            helpers,
+            document=Mock(return_value=None),
+            activate=Mock(return_value=True),
+            frame_of=Mock(return_value=frame),
+            tabs=Mock(return_value=previous),
+            subprocess=Mock(),
+            wait=Mock(return_value=page),
+            load=Mock(side_effect=TimeoutError),
+            close_setup=Mock(),
+        ):
+            with self.assertRaises(TimeoutError):
+                session["setup_extension"](app, manager)
+            self.assertEqual(
+                helpers["subprocess"].run.call_args.args[0],
+                ["firefox", "--new-tab", session["DEBUG"]],
+            )
+            helpers["close_setup"].assert_called_once_with(app, frame, page, previous)
+
+    def test_setup_cleanup_only_closes_new_selected_unchanged_tab(self):
+        app, frame, page, manager, tab, button = [Mock() for _ in range(6)]
+        button.get_role_name.return_value = "push button"
+        button.get_name.return_value = "Close tab"
+        selected = tab.get_state_set.return_value.contains
+        selected.return_value = True
+        with patch.dict(
+            helpers,
+            frame_of=Mock(return_value=frame),
+            tabs=Mock(return_value=[manager, tab]),
             document=Mock(return_value=page),
             children=Mock(return_value=[button]),
         ):
-            session["close_setup"](app, page)
-            helpers["controls"].return_value = [tab]
-            helpers["document"].return_value = None
-            session["close_setup"](app, page)
+            close = session["close_setup"]
+            close(app, frame, page, [manager, tab])
+            close(app, frame, page, [])
+            close(app, Mock(), page, [manager])
+            close(app, frame, Mock(), [manager])
+            selected.return_value = False
+            close(app, frame, page, [manager])
             button.do_action.assert_not_called()
-            helpers["document"].return_value = page
-            session["close_setup"](app, page)
+            selected.return_value = True
+            close(app, frame, page, [manager])
             button.do_action.assert_called_once_with(0)
 
 

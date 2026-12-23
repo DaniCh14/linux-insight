@@ -121,9 +121,9 @@ def find_page(app, url, title):
     page = document(app, url)
     if not page:
         # Inactive tabs may have no accessible document until selected.
-        manager = document(app, MANAGER) if url == DASHBOARD else None
+        other = document(app, MANAGER if url == DASHBOARD else DASHBOARD)
         for frame in children(app):
-            if manager and frame == frame_of(manager):
+            if other and frame == frame_of(other):
                 continue
             for tab in controls(frame):
                 if (
@@ -166,18 +166,55 @@ def new_window(app, url):
     return wait(lambda: document(app, url), 10)
 
 
-def close_setup(app, page):
-    # Only close a dedicated setup window created by this invocation.
-    frame = frame_of(page)
-    tabs = [n for n in controls(frame) if n.get_role_name() == "page tab"]
-    if len(tabs) == 1 and document(app, DEBUG) == page:
-        for button in children(tabs[0]):
-            if (
-                button.get_role_name() == "push button"
-                and button.get_name() == "Close tab"
-            ):
-                button.do_action(0)
-                return
+def tabs(frame):
+    return [node for node in controls(frame) if node.get_role_name() == "page tab"]
+
+
+def close_setup(app, frame, page, previous):
+    # Never close a pre-existing tab or one that has navigated away.
+    current = tabs(frame)
+    added = [tab for tab in current if tab not in previous]
+    if (
+        len(added) != 1
+        or not added[0].get_state_set().contains(A.StateType.SELECTED)
+        or document(app, DEBUG) != page
+        or frame_of(page) != frame
+    ):
+        return
+    for button in children(added[0]):
+        if button.get_role_name() == "push button" and button.get_name() == "Close tab":
+            button.do_action(0)
+            return
+
+
+def setup_extension(app, manager):
+    debug = document(app, DEBUG)
+    if debug:
+        load(app, debug)
+        return
+    if not activate(app, manager):
+        raise RuntimeError("Cannot focus Process Manager")
+    frame = frame_of(manager)
+    previous = tabs(frame)
+    subprocess.run(
+        ["firefox", "--new-tab", DEBUG], check=True, stdout=subprocess.DEVNULL
+    )
+    page = wait(lambda: document(app, DEBUG), 10)
+    try:
+        load(app, page)
+    finally:
+        close_setup(app, frame, page, previous)
+
+
+def show_manager(app, starting):
+    if starting:
+        # The launcher already requested this window while starting Firefox.
+        page = wait(lambda: document(app, MANAGER), 15)
+    else:
+        page = find_page(app, MANAGER, "Process Manager") or new_window(app, MANAGER)
+    if frame_of(page).get_state_set().contains(A.StateType.ICONIFIED):
+        activate(app, page)
+    return page
 
 
 def installed(page):
@@ -325,26 +362,14 @@ def main():
     session = f"{pid}-{marker.read_text().split()[21]}"
 
     cache = Path(os.environ["XDG_RUNTIME_DIR"]) / "linux-insight-firefox"
-    setup = None
+    page = show_manager(app, "--starting" in sys.argv)
     debug = document(app, DEBUG)
     reconnect = not cache.exists() or cache.read_text() != session
     if reconnect or (debug and not installed(debug)):
-        if not debug:
-            existing = list(children(app))
-            debug = new_window(app, DEBUG)
-            if frame_of(debug) not in existing:
-                setup = debug
-        load(app, debug)
+        setup_extension(app, page)
         cache.write_text(session)
         print("reload", flush=True)
-    page = find_page(app, MANAGER, "Process Manager") or new_window(app, MANAGER)
-    if frame_of(page).get_state_set().contains(A.StateType.ICONIFIED):
-        activate(app, page)
-    if setup:
-        try:
-            close_setup(app, setup)
-        except GLib.Error:
-            pass  # The user may already have closed the setup window.
+        page = wait(lambda: document(app, MANAGER))
     try:
         expand_groups(page)
     except (TimeoutError, GLib.Error):
