@@ -32,7 +32,7 @@ function setup() {
     },
   }
   vm.runInNewContext(code, { browser, URL })
-  return { handle, tabs, removed }
+  return { handle, tabs, removed, browser }
 }
 
 test('two matching tabs keep distinct identities and only the selected ID closes', async () => {
@@ -113,4 +113,21 @@ test('offline artwork matches Hugging Face and service domains on label boundari
   assert.equal(icon('nothuggingface.co'), null)
   assert.equal(icon('huggingface.co.example.org'), null)
   assert.notEqual(icon('mail.google.com'), icon('google.com'))
+})
+
+test('pause only when every selected nonprivate manager is minimized', async () => {
+  const { handle, tabs, browser } = setup()
+  const manager = { active: true, url: 'about:processes?groupby=tab', windowId: 7 }
+  tabs.push(manager, { ...manager, windowId: 8, active: false }, { ...manager, windowId: 9, incognito: true })
+  let state = 'minimized'
+  browser.windows = { get: async (id) => ({ state: id === 7 ? state : 'normal' }) }
+  const paused = async () => (await handle({ type: 'list' }, sender)).minimized
+  assert.equal(await paused(), true)
+  state = 'maximized'
+  assert.equal(await paused(), false)
+  state = 'minimized'
+  tabs.push({ ...manager, windowId: 10 })
+  assert.equal(await paused(), false)
+  browser.windows.get = async () => { throw new Error('closed') }
+  assert.equal(await paused(), false)
 })

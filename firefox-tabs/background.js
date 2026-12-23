@@ -40,6 +40,20 @@ function listTabs(tabs) {
   return visible
 }
 
+async function managerMinimized(tabs) {
+  const managers = tabs.filter(
+    (tab) => tab.active && !tab.incognito && tab.url === 'about:processes?groupby=tab',
+  )
+  if (!managers.length) return false
+  try {
+    const windows = await Promise.all(managers.map((tab) => browser.windows.get(tab.windowId)))
+    return windows.every((window) => window.state === 'minimized')
+  } catch {
+    // A window can disappear during the query. Let the collector decide.
+    return false
+  }
+}
+
 async function handle(message, sender) {
   if (
     sender.id !== browser.runtime.id ||
@@ -51,7 +65,7 @@ async function handle(message, sender) {
     return null
   if (message.type === 'list') {
     const tabs = await browser.tabs.query({})
-    return { tabs: listTabs(tabs) }
+    return { tabs: listTabs(tabs), minimized: await managerMinimized(tabs) }
   }
   if (message.type !== 'close' || !Number.isInteger(message.tab?.id)) return null
   const selected = message.tab

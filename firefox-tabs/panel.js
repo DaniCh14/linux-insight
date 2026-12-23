@@ -42,6 +42,8 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
   )
   const options = element('details')
   options.append(element('summary', 'Estimates and PID links'), note, controls)
+  const notice = element('p')
+  notice.setAttribute('role', 'status')
   const status = element('p')
   status.setAttribute('role', 'status')
   const scroll = element('div')
@@ -95,23 +97,7 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
   let rendered = ''
   let busy = false
   let generation = 0
-  let snapshot = null
-  let polling = false
-  let nextPoll = 0
-
-  async function poll() {
-    if (polling || performance.now() < nextPoll) return
-    polling = true
-    nextPoll = performance.now() + 4000
-    try {
-      snapshot = await fetchEstimates()
-    } catch {
-      snapshot = null
-    } finally {
-      polling = false
-      refresh()
-    }
-  }
+  const samples = new EstimatePoller()
   for (const [key, label] of Object.entries({
     site: 'Website / tab',
     pid: 'PID',
@@ -181,6 +167,7 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
     ),
     heading,
     options,
+    notice,
     status,
     scroll,
   )
@@ -287,9 +274,13 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
       if (request !== generation || busy || !mount.isConnected) return
       const processes = JSON.parse(mount.dataset.firefox || 'null')
       const linked = links.update(result.tabs, processes)
-      if (processes) poll()
-      else snapshot = null
-      const estimates = await matchEstimates(result.tabs, snapshot)
+      const paused = processes && result.minimized
+      const message = paused
+        ? 'Firefox estimates paused. Restore Process Manager and keep its tab selected.'
+        : ''
+      if (notice.textContent !== message) notice.textContent = message
+      samples.update(processes && !paused, refresh)
+      const estimates = await matchEstimates(result.tabs, samples.snapshot)
       if (request !== generation || busy || !mount.isConnected) return
       const reading = (tab) => linked.get(tab.id) ?? estimates.get(tab.id)
       bulk.disabled = !processes

@@ -67,3 +67,28 @@ async function matchEstimates(tabs, sample) {
   )
   return matched
 }
+
+// A request started before minimization must never repopulate the restored view.
+class EstimatePoller {
+  snapshot = null
+  #request = null
+  #nextPoll = 0
+
+  async update(enabled, refresh) {
+    if (!enabled) {
+      this.#request = null
+      this.snapshot = null
+      this.#nextPoll = 0
+      return
+    }
+    if (this.#request || performance.now() < this.#nextPoll) return
+    this.#nextPoll = performance.now() + 4000
+    const request = fetchEstimates()
+    this.#request = request
+    const sample = await request.catch(() => null)
+    if (request !== this.#request) return
+    this.#request = null
+    this.snapshot = sample
+    refresh()
+  }
+}

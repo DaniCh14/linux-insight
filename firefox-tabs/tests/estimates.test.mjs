@@ -59,3 +59,25 @@ test('partial duplicate readings preserve the available metric', async () => {
   assert.equal(result.get(1).cpuLabel, '0.00% – 1.00%')
   assert.equal(result.get(1).ramLabel, '—')
 })
+
+test('restore polls immediately and ignores a late pre-minimize response', async () => {
+  const pending = []
+  const Poller = vm.runInNewContext(code + '\nEstimatePoller', {
+    crypto, AbortSignal, performance: { now: () => 10 },
+    fetch: () => new Promise((resolve) => pending.push((at) => resolve({ ok: true, json: () => ({ at }) }))),
+  })
+  const poller = new Poller()
+  let updates = 0
+  const refresh = () => updates++
+  const old = poller.update(true, refresh)
+  await poller.update(false, refresh)
+  const restored = poller.update(true, refresh)
+  pending[1](2)
+  await restored
+  pending[0](1)
+  await old
+  assert.equal(poller.snapshot.at, 2)
+  assert.equal(updates, 1)
+  await poller.update(false, refresh)
+  assert.equal(poller.snapshot, null)
+})
