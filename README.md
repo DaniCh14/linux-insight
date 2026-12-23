@@ -4,6 +4,12 @@ Linux Insight is a local system monitor for a Linux laptop. It shows live measur
 
 **Stage 5 — Local system monitor.** After environment setup, follow the [backend guide](backend/README.md) to start the API and the [frontend guide](frontend/README.md) to open the React dashboard in a second terminal. Explore live resource charts, storage and network rates, process rankings and hardware across eight sidebar views. Confirm process actions directly in the dashboard. The API checks local ownership automatically. See the [development plan](docs/PLAN.md) for verification results and later stages.
 
+## Open from the desktop
+
+On GNOME with a systemd user session, install the dependencies once with the [backend](backend/README.md) and [frontend](frontend/README.md) setup commands. Run `./linux-insight install` from the project root once. Double-click **Linux Insight** on the desktop or run `./linux-insight`. The launcher uses curl to check both local servers before opening the [dashboard](http://127.0.0.1:5173/) in your default browser. It works offline and reuses running servers.
+
+Closing a tab leaves the services running until logout. Use **Stop Linux Insight** where desktop actions are supported, or run `./linux-insight stop` from the project root. This stops only the services managed by the launcher. If you move the project, remove the old shortcut and reinstall it.
+
 ## Check the development environment
 
 Use Linux with Git, Python 3.12, uv, Node.js 24 LTS and npm. The Python series is recorded in [.python-version](.python-version) and the tested Node release in [.nvmrc](.nvmrc). GitHub CLI is used for remote operations.

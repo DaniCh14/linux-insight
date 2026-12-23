@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+set -eu
+
+root=$(dirname "$(realpath "$0")")
+export PATH="$HOME/.local/share/linux-insight-tools/toolchain/bin:$PATH"
+dashboard=http://127.0.0.1:5173/
+started=()
+
+fail() {
+    if (( ${#started[@]} )); then
+        systemctl --user stop "${started[@]}" || true
+    fi
+    echo "$1" >&2
+    notify-send -u critical "Linux Insight" "$1" || true
+    exit 1
+}
+
+exec 9>"${XDG_RUNTIME_DIR:?}/linux-insight.lock"
+flock 9
+
+case ${1:-open} in
+    install)
+        desktop=$(xdg-user-dir DESKTOP)
+        shortcut="$desktop/Linux Insight.desktop"
+        # Restrict paths to characters safe in a quoted desktop Exec field.
+        [[ $root =~ ^[a-zA-Z0-9_./\ -]+$ ]] || fail "Unsupported project path."
+        set -C
+        cat > "$shortcut" <<ENTRY || fail "Cannot create $shortcut. Check for an existing shortcut."
+[Desktop Entry]
+Type=Application
+Name=Linux Insight
+Icon=org.gnome.SystemMonitor
+Exec="$root/linux-insight"
+Terminal=false
+Actions=Stop;
+
+[Desktop Action Stop]
+Name=Stop Linux Insight
+Exec="$root/linux-insight" stop
+ENTRY
+        chmod +x "$shortcut"
+        gio set "$shortcut" metadata::trusted true
+        exit 0 ;;
+    stop)
+        for unit in linux-insight-frontend linux-insight-backend; do
+            if systemctl --user is-active --quiet "$unit"; then
+                systemctl --user stop "$unit" || fail "Could not stop $unit."
+            fi
+        done
+        exit 0 ;;
+    open) ;;
+    *) echo "Usage: $0 [install|open|stop]" >&2; exit 2 ;;
+esac
+
+ready() {
+    curl --noproxy '*' -fs --max-time 1 "$1" | grep -Fq "$2"
+}
+
+start() {
+    local unit="linux-insight-$1" directory="$root/$1" url=$2 marker=$3
+    shift 3
+    ready "$url" "$marker" && return 0
+    if ! systemctl --user is-active --quiet "$unit"; then
+        systemd-run --user --quiet --collect --unit="$unit" \
+            --property=PartOf=graphical-session.target --working-directory="$directory" \
+            --setenv=PATH="$PATH" "$@" || fail "Could not start $unit. Check the installed dependencies."
+        started+=("$unit")
+    fi
+    for attempt in {1..60}; do
+        ready "$url" "$marker" && return 0
+        systemctl --user is-active --quiet "$unit" || break
+        sleep 0.25
+    done
+    fail "Could not reach $url. Check port availability and dependencies for $unit."
+}
+
+start backend http://127.0.0.1:8000/api/v1/health '"status":"ok"' \
+    "$root/backend/.venv/bin/python" -m app.api.main
+start frontend "$dashboard" 'Linux Insight</title>' \
+    "$root/frontend/node_modules/.bin/vite"
+
+started=()
+flock -u 9
+xdg-open "$dashboard" || fail "Open $dashboard in your browser."
