@@ -27,7 +27,7 @@ Open `http://127.0.0.1:8000/api/v1/health` in a browser. Use these GET paths on 
 | Path | Response |
 | --- | --- |
 | `/api/v1/health` | Server liveness (`{"status":"ok"}`) independent of collector availability |
-| `/api/v1/metrics` | Object with `cpu`, `memory`, `disk` and `network` matching the individual responses |
+| `/api/v1/metrics` | Shared snapshot including all [hardware and process sources](#hardware-and-processes) and the four individual responses |
 | `/api/v1/metrics/cpu` | Aggregate CPU sample with cumulative busy and idle seconds and usage percent |
 | `/api/v1/metrics/memory` | Independent `ram` and `swap` samples in bytes |
 | `/api/v1/metrics/disk` | Root filesystem sample in bytes |
@@ -40,11 +40,11 @@ Each source retains its UTC timestamp. Source failures return HTTP 200 with a nu
 
 Connect to `ws://127.0.0.1:8000/api/v1/metrics/live` for the latest snapshot immediately and subsequent updates as JSON text in the aggregate HTTP format. The server requires exactly one allowed Origin (the matching HTTP host or `http://127.0.0.1` on port 5173 or 4173), an allowed Host and no query. Up to 16 clients may subscribe. Sending application data closes the connection. A slow sender skips intermediate snapshots and has a five-second send timeout.
 
-A failed, invalid or timed-out collector produces a source error. Each collector has a 500 ms wait budget and at most one outstanding worker. Python cannot interrupt a blocked system call. Until it finishes, that source stays unavailable and other sources continue updating.
+A failed, invalid or timed-out collector produces a source error. Each scheduled collector has a 500 ms wait budget and at most one outstanding worker. Python cannot interrupt a blocked system call. Until it finishes, that source stays unavailable and other sources continue updating.
 
 ### HTTP access
 
-The launcher binds to `127.0.0.1:8000` with fixed defaults. Requests must use that host or `localhost:8000` and any Origin must match the HTTP host exactly. Invalid hosts or origins return 403. Query parameters return 400. Unexpected HTTP handler errors return 500 with `internal_error`. Local processes can read the API without credentials.
+The launcher binds to `127.0.0.1:8000` with fixed defaults. GET requests must use that host or `localhost:8000` and any Origin must match the HTTP host exactly. Invalid hosts or origins return 403. Query parameters return 400. Unexpected HTTP handler errors return 500 with `internal_error`. Local processes can read the API without credentials.
 
 ## Read a live sample
 
@@ -86,3 +86,57 @@ CPU usage spans 0–100% across all logical CPUs combined. It divides the change
 Disk usage defaults to the filesystem containing `/`. Pass a path on another mount to inspect it. Reserved blocks can make total space larger than used plus user-available space. Live readings may differ slightly with timing. Compare the same interval and units when checking results.
 
 The [architecture](../docs/ARCHITECTURE.md) describes the API and ownership of data. Read [backend instructions](AGENTS.md) before introducing a new runtime dependency.
+
+## Hardware and processes
+
+The aggregate GET and WebSocket return these additional timestamped readings. Missing optional fields are null. No command lines, environment variables, serial numbers or device UUIDs are included. Local applications with loopback access can read process names, application labels, executable basenames and PIDs.
+
+| Source | Interval | Interpretation |
+| --- | --- | --- |
+| processor | 1 s | Estimated time since boot, UTC boot timestamp, uptime source and logical CPU deltas from procfs. `physical_cores` counts distinct sysfs `topology/core_cpus_list` groups for online CPUs and is null if topology is incomplete. It refreshes every 30 seconds or when the online CPU set changes. CPUFreq policy lists identify shared clocks. The scaling frequency is reported in MHz |
+| drives | 1 s | Non-rotational whole devices with a device link in sysfs. The read_bps and write_bps fields use bytes per second from monotonic counter deltas. Removable flash can also qualify |
+| network | 1 s | Driver and PCI model where available. Link speed in bits/s uses psutil or the Wireless Extensions transmit rate. Traffic can include local transfers |
+| gpu | 2 s | DRM sysfs and visible Intel i915 or xe clients. Client descriptors are rediscovered every 30 s. The fallback estimates the busiest engine class from engine-time deltas, capped at 100% |
+| processes | 3 s | Linux process name, PID, start ticks, RSS in bytes and CPU time delta divided by elapsed time. One fully occupied logical CPU is 100%. Multithreaded processes may exceed 100% |
+| sensors | 3 s | Dynamic hwmon temperature and fan inputs. Zero RPM is a valid reading |
+| batteries | 10 s | Charge from capacity. Health is 100 times full divided by design capacity for one battery using either energy or charge in matching units |
+| modules | 30 s | EDAC memory type and module capacity where exposed |
+
+GPU memory distinguishes dedicated VRAM, shared allocations, resident shared pages and reserved graphics RAM. DRM client totals can miss inaccessible clients and double-count shared buffers. Redacted graphics reservation addresses yield an unknown capacity. Intel integrated graphics are identified by vendor and the conventional integrated PCI function in the absence of reported dedicated capacity.
+
+An optional startup worker runs `/usr/bin/vulkaninfo --text` once with a six-second timeout and keeps only the byte size of a single unambiguous Intel integrated Vulkan heap. The heap is a driver-reported size for Vulkan applications. Actual available memory varies. If the tool is missing, monitoring continues with this field unavailable.
+
+### Uptime and boot time
+
+The processor reports `uptime_seconds` including suspend time, `booted_at` in UTC and `uptime_source`. With `timesync`, the collector subtracts the monotonic offset of the first early systemd-timesyncd synchronization from its wall timestamp. This can correct excess suspend time after a clock adjustment. The optional 150 ms journal probe requests only the first matching synchronization or sleep event ID and metadata for this boot. It caches the reference and can retry during the first ten minutes. It never requests message text or changes the system clock.
+
+A missing, late or post-suspend sync, denied access, or a duration outside the monotonic-to-kernel range (one second tolerance) falls back to `kernel` via `/proc/uptime`. An unreadable uptime yields null fields. Estimates depend on available journal history and current wall-clock accuracy.
+
+### Application and window search
+
+The sampler associates individual processes with desktop entry names using the task name and the executable basename when accessible. Desktop labels refresh every minute. Shared executables can make labels ambiguous. The original task name, PID and start ticks remain authoritative for process actions. No process arguments are collected.
+
+During a search the dashboard can also POST up to 128 characters of plain text to `/api/v1/processes/windows`. The same origin and socket ownership checks as process control apply. Up to four lookups can run concurrently. Optional X11 lookup uses `/usr/bin/wmctrl -lpx` with a 350 ms timeout. When a search includes a letter and at least two characters, `/usr/bin/busctl` also checks the HTTP(S) hostname reported by MPRIS players on the user bus within a shared 450 ms budget. This can identify a background media session after the window title changes.
+
+Results contain only the matching process IDs, start ticks and source (window or media). The query stays on loopback. The server discards window titles and player metadata. A missing window source without a media match, an unverified caller or a busy lookup returns null. Neither source lists all browser tabs.
+
+### Firefox tab estimates
+
+The [optional Firefox extension](../firefox-tabs/README.md#automatic-estimates-for-one-firefox-session) reads the visible Firefox Process Manager tab. It can share a window with the extension setup tab. Support was checked with Firefox 162 in English on Linux X11. The system interpreter at `/usr/bin/python3` needs PyGObject and Atspi 2.0. The regular API command leaves this integration off. To opt in for a running browser with accessibility already available, run these commands from `backend/` in place of the usual API command. Enter the main browser PID shown by Firefox.
+
+```bash
+read -r -p "Firefox main PID " browser_pid
+LINUX_INSIGHT_FIREFOX_PID="$browser_pid" uv run --offline --locked python -m app.api.main
+```
+
+The bridge never changes desktop accessibility settings. Accessibility can expose interface contents to other local applications. Use it only in a trusted session. Hiding or closing the manager tab stops readings. Exiting that browser process ends the association even if the PID is reused.
+
+POST `/api/v1/processes/firefox` accepts a 32-character lowercase hexadecimal nonce as plain text with the same origin and socket checks as window search. Up to four requests can enter verification and lookup together. Each verified request waits up to 850 ms for its turn. One helper runs at a time with a two-second timeout and a separate nonce for each request. The helper checks the browser process and document URL, reads individual tab rows and returns a Unix observation timestamp and lists of individual estimates keyed by SHA-256 of nonce plus title. Titles and addresses are never logged or returned. A viewer knowing the nonce can test title guesses. CPU is a percentage of the whole computer with a separate flag for values below 0.01%. Memory in bytes is converted from Firefox's rounded binary units. Unsupported formats and missing cells are unavailable. A missing source returns null.
+
+### Manual process control
+
+Run the browser, Vite and backend under the same ordinary Linux account. Confirm each action in the dashboard. The backend can run without a terminal. POST `/api/v1/processes/stop` accepts up to 1024 bytes of plain-text JSON from the exact Vite development or preview origin. The API checks the client connection and dashboard listener against Linux socket owners in `/proc/net/tcp` and `/proc/net/tcp6`. If it cannot verify ownership, it refuses the action. Monitoring remains available.
+
+This trusts the local account. Software running as that user can also send signals directly. The dashboard disallows framing. Before sending a signal through a Linux pidfd, the backend validates the latest selection, live process name, start ticks and user IDs. PID 1 and the API process are protected.
+
+End task sends SIGTERM and waits up to 250 ms. Only a pending request enables a separately confirmed SIGKILL for that instance for 60 seconds. No automatic retries or privileged fallback are available. Exercise the synthetic controls with `uv run --offline --locked pytest -q tests/test_details.py`.

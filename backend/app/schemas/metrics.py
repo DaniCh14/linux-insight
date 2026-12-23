@@ -1,15 +1,11 @@
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, Field
 
 from app.collectors.sample import RateStatus
 
-type Bytes = Annotated[int, Field(ge=0)]
-type Rate = Annotated[float, Field(ge=0)]
-
-
-class Response(BaseModel):
-    model_config = ConfigDict(from_attributes=True, strict=True, allow_inf_nan=False)
+from .base import Bytes, Rate, Response
+from .details import Battery, Drives, Graphics, Module, Processes, Processor, Sensor
 
 
 class Reading[T](Response):
@@ -41,6 +37,8 @@ class Disk(Capacity):
 
 
 class Interface(Response):
+    speed_bits_per_second: Bytes | None
+    model: str | None
     received_bytes: Bytes
     sent_bytes: Bytes
     received_bytes_per_second: Rate | None
@@ -58,6 +56,14 @@ class Memory(Response):
 
 
 class Metrics(Response):
+    vulkan_heap_bytes: Reading[Bytes] | Failure
+    modules: Reading[list[Module]] | Failure
+    processor: Reading[Processor] | Failure
+    drives: Reading[Drives] | Failure
+    gpu: Reading[Graphics] | Failure
+    batteries: Reading[list[Battery]] | Failure
+    sensors: Reading[list[Sensor]] | Failure
+    processes: Reading[Processes] | Failure
     cpu: Reading[Cpu] | Failure
     memory: Memory
     disk: Reading[Disk] | Failure

@@ -1,8 +1,9 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from time import monotonic
 
 import psutil
 
+from .hardware import link, links
 from .sample import RateStatus, Sample, read_sample
 
 
@@ -13,6 +14,8 @@ class InterfaceStats:
     received_bytes_per_second: float | None
     sent_bytes_per_second: float | None
     status: RateStatus
+    model: str | None = None
+    speed_bits_per_second: int | None = None
 
 
 @dataclass(frozen=True)
@@ -49,6 +52,7 @@ def collect_network(
         now = monotonic()
         baseline = previous.value if previous else None
         elapsed = now - baseline.monotonic_seconds if baseline else 0
+        stats = links()
         interfaces = {
             name: _interface_stats(
                 data.bytes_recv,
@@ -58,6 +62,9 @@ def collect_network(
             )
             for name, data in counters.items()
         }
+        for name, item in interfaces.items():
+            model, speed = link(name, stats)
+            interfaces[name] = replace(item, model=model, speed_bits_per_second=speed)
         return NetworkStats(now, interfaces)
 
     return read_sample(read)

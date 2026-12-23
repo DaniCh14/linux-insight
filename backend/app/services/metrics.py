@@ -7,8 +7,27 @@ from pydantic import TypeAdapter
 
 from app.collectors.cpu import collect_cpu
 from app.collectors.disk import collect_disk
+from app.collectors.gpu import collect_gpu
+from app.collectors.hardware import (
+    collect_batteries,
+    collect_cores,
+    collect_drives,
+    collect_modules,
+    collect_sensors,
+)
 from app.collectors.memory import collect_memory, collect_swap
 from app.collectors.network import collect_network
+from app.collectors.processes import collect_processes
+from app.collectors.vulkan import collect_heap
+from app.schemas.details import (
+    Battery,
+    Drives,
+    Graphics,
+    Module,
+    Processes,
+    Processor,
+    Sensor,
+)
 from app.schemas.metrics import Capacity, Cpu, Disk, Failure, Metrics, Network, Reading
 
 
@@ -51,20 +70,54 @@ class MetricsService:
         self.swap = Source(collect_swap, Capacity)
         self.network = Source(collect_network, Network, rate=True)
         self.disk = Source(collect_disk, Disk)
+        self.extra = {
+            "modules": (30, Source(collect_modules, list[Module])),
+            "processor": (1, Source(collect_cores, Processor, rate=True)),
+            "drives": (1, Source(collect_drives, Drives, rate=True)),
+            "gpu": (2, Source(collect_gpu, Graphics, rate=True)),
+            "sensors": (3, Source(collect_sensors, list[Sensor])),
+            "processes": (3, Source(collect_processes, Processes, rate=True)),
+            "batteries": (10, Source(collect_batteries, list[Battery])),
+        }
+        self.heap = Failure(
+            measured_at=datetime.now(UTC), value=None, error="unavailable"
+        )
+        self.due = {}
         self.latest: Metrics
         self.changed = asyncio.Event()
         self.clients = 0
 
     async def sample(self, *, refresh_disk: bool):
-        reads = [s.sample() for s in (self.cpu, self.ram, self.swap, self.network)]
-        if refresh_disk:
-            reads.append(self.disk.sample())
-        cpu, ram, swap, network, *disk = await asyncio.gather(*reads)
+        now = asyncio.get_running_loop().time()
+        sources = {
+            "cpu": self.cpu,
+            "ram": self.ram,
+            "swap": self.swap,
+            "network": self.network,
+        }
+        retained = {}
+        if refresh_disk or not hasattr(self, "latest"):
+            sources["disk"] = self.disk
+        else:
+            retained["disk"] = self.latest.disk
+        for key, (interval, source) in self.extra.items():
+            if interval == 1 or now >= self.due.get(key, 0) - 0.05:
+                self.due[key] = now + interval
+                sources[key] = source
+            else:
+                retained[key] = getattr(self.latest, key)
+        # Short procfs reads contend heavily when many threads enter Python
+        # together. Give each a small head start, overlapping slow workers.
+        tasks = {}
+        async with asyncio.TaskGroup() as group:
+            for name, source in sources.items():
+                task = group.create_task(source.sample())
+                tasks[name] = task
+                await asyncio.wait([task], timeout=0.008)
+        results = {name: task.result() for name, task in tasks.items()}
+        memory = {"ram": results.pop("ram"), "swap": results.pop("swap")}
         self.latest = Metrics(
-            cpu=cpu,
-            memory={"ram": ram, "swap": swap},
-            network=network,
-            disk=disk[0] if disk else self.latest.disk,
+            vulkan_heap_bytes=self.heap, memory=memory, **results, **retained
         )
         self.changed.set()
         self.changed = asyncio.Event()
@@ -81,14 +134,22 @@ class MetricsService:
             await self.sample(refresh_disk=refresh_disk)
             deadline += max(1, int(clock() - deadline) + 1)
 
+    async def _inventory(self):
+        with suppress(Exception):
+            sample = await asyncio.to_thread(collect_heap)
+            self.heap = TypeAdapter(
+                Metrics.model_fields["vulkan_heap_bytes"].annotation
+            ).validate_python(sample)
+
     @asynccontextmanager
     async def lifespan(self, app):
         start = asyncio.get_running_loop().time()
         await self.sample(refresh_disk=True)
         task = asyncio.create_task(self._run(start))
+        inventory = asyncio.create_task(self._inventory())
         try:
             yield
         finally:
             task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
+            inventory.cancel()
+            await asyncio.gather(task, inventory, return_exceptions=True)

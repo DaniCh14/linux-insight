@@ -68,7 +68,11 @@ def test_contract(client):
     paths = {HEALTH, METRICS} | {
         f"{METRICS}/{name}" for name in ("cpu", "memory", "network", "disk")
     }
-    assert set(spec["paths"]) == paths
+    assert set(spec["paths"]) == paths | {
+        "/api/v1/processes/stop",
+        "/api/v1/processes/windows",
+        "/api/v1/processes/firefox",
+    }
     for path in paths:
         response = spec["paths"][path]["get"]["responses"]["200"]
         schema = response["content"]["application/json"]["schema"]
@@ -195,6 +199,8 @@ def test_shared_updates_and_shutdown(client, service):
         assert updated == second.receive_json() == client.get(METRICS).json()
         assert updated["cpu"] != initial["cpu"]
         assert updated["disk"] == initial["disk"]
+        for key in ("gpu", "batteries", "sensors", "processes", "modules"):
+            assert updated[key] == initial[key]
         assert updated["network"] == client.get(METRICS + "/network").json()
     assert service.clients == 0
 
@@ -327,3 +333,59 @@ def test_slow_stream_skips_superseded_updates():
         assert sent == [initial, sampler.latest.model_dump_json()]
 
     asyncio.run(check())
+
+
+def test_tab_estimates_require_dashboard_and_nonce(client, monkeypatch):
+    path = "/api/v1/processes/firefox"
+    nonce = "f" * 32
+    assert client.post(path, content=nonce).status_code == 403
+    headers = {**ORIGIN, "Content-Type": "text/plain"}
+    monkeypatch.setattr("app.api.main.dashboard_owner", lambda *_: False)
+    monkeypatch.setattr("app.api.main.read_tabs", lambda *_: {"at": 1, "rows": {}})
+    with TestClient(create_app(), base_url=BASE, client=("127.0.0.1", 5000)) as local:
+        assert local.post(path, headers=headers, content=nonce).json() is None
+        monkeypatch.setattr("app.api.main.dashboard_owner", lambda *_: True)
+        assert local.post(path, headers=headers, content="invalid").json() is None
+        assert local.post(path, headers=headers, content=nonce).json()["rows"] == {}
+
+
+def test_overlapping_tab_requests_keep_their_own_nonce(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    started, second_verified, release = Event(), Event(), Event()
+
+    def verify(*_):
+        if started.is_set():
+            second_verified.set()
+        return True
+
+    def read(_, nonce):
+        if nonce == "a" * 32:
+            started.set()
+            assert release.wait(3)
+            return {"at": 1, "rows": {}}
+        assert release.is_set()
+        return {"at": 2, "rows": {}}
+
+    monkeypatch.setattr("app.api.main.dashboard_owner", verify)
+    monkeypatch.setattr("app.api.main.read_tabs", read)
+    with TestClient(create_app(), base_url=BASE, client=("127.0.0.1", 5000)) as local:
+
+        def request(letter):
+            return local.post(
+                "/api/v1/processes/firefox",
+                headers={**ORIGIN, "Content-Type": "text/plain"},
+                content=letter * 32,
+            ).json()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(request, "a")
+            assert started.wait(2)
+            second = pool.submit(request, "b")
+            try:
+                assert second_verified.wait(2)
+            finally:
+                release.set()
+            assert first.result()["at"] == 1
+            assert second.result()["at"] == 2

@@ -1,11 +1,16 @@
 import asyncio
+import re
 from contextlib import suppress
 
 import uvicorn
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import ResponseValidationError
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 
+from app.collectors.applications import matching_windows
+from app.collectors.media import matching_media
+from app.schemas.details import DesktopMatch
 from app.schemas.metrics import (
     Cpu,
     Disk,
@@ -16,6 +21,9 @@ from app.schemas.metrics import (
     Network,
     Reading,
 )
+from app.services.actions import Actions, Selection
+from app.services.firefox import TabSnapshot, firefox_session, read_tabs
+from app.services.local_access import dashboard_owner
 from app.services.metrics import MetricsService
 
 HOST = "127.0.0.1"
@@ -23,7 +31,18 @@ PORT = 8000
 LOCAL_HOSTS = {f"{HOST}:{PORT}", f"localhost:{PORT}"}
 
 
+TABS = "/api/v1/processes/firefox"
+WINDOWS = "/api/v1/processes/windows"
+ACTION = "/api/v1/processes/stop"
+VIEWERS = {"http://127.0.0.1:5173", "http://127.0.0.1:4173"}
+
+
 def create_app() -> FastAPI:
+    actions = Actions()
+    browser = firefox_session()
+    tab_lookup = asyncio.Lock()
+    tab_clients = asyncio.Semaphore(4)
+    lookup = asyncio.Semaphore(4)
     service = MetricsService()
     app = FastAPI(
         title="Linux Insight", docs_url=None, redoc_url=None, lifespan=service.lifespan
@@ -33,15 +52,21 @@ def create_app() -> FastAPI:
     async def local_only(request: Request, call_next):
         hosts = request.headers.getlist("host")
         origins = request.headers.getlist("origin")
+        private_post = (
+            request.url.path in {ACTION, WINDOWS, TABS} and request.method == "POST"
+        )
         if (
             len(hosts) != 1
             or hosts[0] not in LOCAL_HOSTS
-            or (origins and origins != [f"http://{hosts[0]}"])
+            or (private_post and (len(origins) != 1 or origins[0] not in VIEWERS))
+            or (not private_post and origins and origins != [f"http://{hosts[0]}"])
         ):
             return JSONResponse({"detail": "forbidden"}, status_code=403)
         if request.url.query:
             return JSONResponse({"detail": "unexpected_query"}, status_code=400)
         response = await call_next(request)
+        if private_post:
+            response.headers["Access-Control-Allow-Origin"] = origins[0]
         response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -49,6 +74,94 @@ def create_app() -> FastAPI:
     @app.exception_handler(Exception)
     async def internal_error(request: Request, exc: Exception):
         return JSONResponse({"detail": "internal_error"}, status_code=500)
+
+    async def verified(request: Request) -> bool:
+        viewer_port = int(request.headers["origin"].rsplit(":", 1)[1])
+        if not request.client or request.client.host != HOST:
+            return False
+        return await asyncio.to_thread(
+            dashboard_owner, request.client.port, viewer_port, PORT
+        )
+
+    async def payload(request: Request) -> bytearray | None:
+        if request.headers.get("content-type", "").split(";")[0] != "text/plain":
+            return None
+        raw = bytearray()
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > 1024:
+                return None
+            raw.extend(chunk)
+        return raw
+
+    @app.post(TABS)
+    async def firefox_tabs(request: Request) -> TabSnapshot | None:
+        raw = await payload(request)
+        if not raw or not re.fullmatch(rb"[0-9a-f]{32}", raw) or tab_clients.locked():
+            return None
+        async with tab_clients:
+            if not await verified(request):
+                return None
+            # Serialize AT-SPI reads, leaving time for the helper before the
+            # extension's three-second deadline. Each client has its own nonce.
+            try:
+                await asyncio.wait_for(tab_lookup.acquire(), timeout=0.85)
+            except TimeoutError:
+                return None
+            try:
+                return await asyncio.to_thread(read_tabs, browser, raw.decode())
+            finally:
+                tab_lookup.release()
+
+    @app.post(WINDOWS)
+    async def windows(request: Request) -> list[DesktopMatch] | None:
+        raw = await payload(request)
+        if not raw or lookup.locked():
+            return None
+        query = raw.decode(errors="replace").strip()
+        if not query or len(query) > 128:
+            return None
+        async with lookup:
+            if not await verified(request):
+                return None
+            sample = service.latest.processes.value
+            if not sample:
+                return None
+            windows, media = await asyncio.gather(
+                asyncio.to_thread(matching_windows, query),
+                asyncio.to_thread(matching_media, query),
+            )
+            if windows is None and not media:
+                return None
+            sources = dict.fromkeys(windows or (), "window")
+            sources.update(dict.fromkeys(media or (), "media"))
+            return [
+                DesktopMatch(pid=row.pid, start=row.start, source=sources[row.pid])
+                for row in sample.rows
+                if row.owned and row.pid in sources
+            ]
+
+    @app.post(ACTION)
+    async def stop(request: Request) -> dict[str, str]:
+        raw = await payload(request)
+        if not raw:
+            return {"status": "invalid"}
+        try:
+            selection = Selection.model_validate_json(raw)
+        except ValidationError:
+            return {"status": "invalid"}
+        if not await verified(request):
+            return {"status": "unauthorized"}
+        sample = service.latest.processes.value
+        if not sample:
+            return {"status": "unavailable"}
+        row = next((r for r in sample.rows if r.pid == selection.pid), None)
+        if not row:
+            return {"status": "exited"}
+        if (row.start, row.name) != (selection.start, selection.name):
+            return {"status": "stale"}
+        if not row.owned:
+            return {"status": "denied"}
+        return {"status": await asyncio.to_thread(actions.run, selection)}
 
     @app.get("/api/v1/health")
     async def health() -> Health:
@@ -145,4 +258,5 @@ if __name__ == "__main__":
         ws="websockets-sansio",
         ws_max_size=1024,
         ws_max_queue=1,
+        ws_per_message_deflate=False,
     )

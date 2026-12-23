@@ -43,3 +43,12 @@ The [delivery plan](PLAN.md) tracks implementation and verification. When a deci
 | --- | --- | --- |
 | D21 | Supersede D18 with a per-process sampler and a single latest snapshot for HTTP and WebSocket clients | Clients share the same intervals and baselines. Slow readers can skip updates. Collection continues while the API runs without viewers |
 | D22 | Connect directly from the two loopback Vite origins and retain up to 60 chart entries per dashboard | Recovery needs no replay endpoint. Interruptions appear as gaps and reloading clears history |
+
+## Stage 5 — Dashboard and controls
+
+| ID | Choice and context | Trade-off and consequence |
+| --- | --- | --- |
+| D23 | Refine D02 and D22 with accessible SVG charts and a per-tab display interval | One socket continues to receive every update. Only chart inputs enter the bounded history. The client owns keyboard inspection and gap rendering |
+| D24 | Limit manual signals to a terminal capability and an instance-checked pidfd | Headless monitoring works without the code. Each action needs confirmation. No AI or automation integration is provided |
+| D25 | Separate DRM client accounting, dedicated capacity and the optional Vulkan heap | Incomplete driver data remains explicit. The heap is neither a reservation nor a guaranteed allocation |
+| D26 | Supersede D24's terminal code with same-user Linux socket checks and dashboard confirmation | Headless launch supports manual controls. Trust is scoped to the local account. Missing socket ownership information blocks signals. The pidfd and target checks remain in place |

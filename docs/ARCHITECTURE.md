@@ -39,20 +39,24 @@ Stage 4 replaces the request-driven sampler and manual dashboard refresh. Each F
 
 | Data | Initial interval |
 | --- | --- |
-| CPU, RAM, swap and network | 1 second |
+| CPU, RAM, swap, network, per-core counters and drive throughput | 1 second |
 | GPU | 2 seconds |
 | Processes and temperatures | 3 seconds |
 | Battery and persisted aggregates | 10 seconds |
-| Filesystem capacity | 30 seconds |
+| Filesystem capacity and memory modules | 30 seconds |
 | Services and logs | On demand |
 
 A rate needs a baseline and a later sample. Report warm-up and counter resets explicitly. Preserve the age of slower metrics when combining readings. Keep slow work off the API event loop. A failed source affects only its own fields.
 
 The first HTTP routes are `GET /api/v1/health`, `GET /api/v1/metrics` and individual metric routes under `/api/v1/metrics/` for `cpu`, `memory`, `disk` and `network`. The read-only WebSocket at `/api/v1/metrics/live` sends the current snapshot upon connection. Each sender waits on a shared change event and picks up the newest snapshot after sending, without a per-client backlog.
 
-The dashboard connects directly from the two allowed Vite origins to the loopback WebSocket. A single hook manages validation through the API client, stale detection, exponential reconnect delays and up to 60 in-memory entries for Recharts. The [frontend guide](../frontend/README.md) explains the gap rules. The [backend guide](../backend/README.md) describes transport and worker limits.
+The dashboard connects directly from the two allowed Vite origins to the loopback WebSocket. A single hook manages validation through the API client, stale detection, exponential reconnect delays and up to 60 chart entries for accessible SVG charts. The [frontend guide](../frontend/README.md) explains the gap rules. The [backend guide](../backend/README.md) describes transport and worker limits.
 
 Bind to loopback, restrict hosts and browser origins, validate WebSocket handshakes and enforce local access controls before exposing private data or billable operations. Keep request sizes, history ranges and log results bounded.
+
+Stage 5 keeps refresh preferences in each tab and samples independently of those preferences. A separate bounded startup probe reads the optional Intel Vulkan heap. The process control POST requires a confirmed selection, an exact dashboard origin and matching Linux socket ownership for the client and dashboard listener. No interactive terminal is required. The backend checks instance identity and ownership before signalling through a Linux pidfd. The stream and diagnostic tools remain read-only. Application labels accompany each process in the snapshot. A separate same-user POST searches X11 window metadata and MPRIS web hostnames on demand and returns matching process identities with the source type. A title match cannot establish tab-level resource usage or authorize a signal.
+
+The [optional Firefox extension](../firefox-tabs/README.md) renders individual tabs inside a closed shadow root on the local dashboard. A trusted click and browser confirmation initiate an extension-only tab action. The background script checks the sender and revalidates the selected tab. The dashboard supplies live user-owned Firefox content process readings to the extension. Manual links and pasted Firefox site labels bind tabs to a PID and process start time for display only. Matching runs inside the extension. Linked tabs sharing a PID repeat the process totals and carry a shared label. An optional [session bridge](../backend/README.md#firefox-tab-estimates) reads the Firefox tab manager over AT-SPI on demand. Only the extension compares the nonce-bound title hashes to web tabs. Manual links take precedence over browser estimates. No tab removal route exists in the backend.
 
 ## Local history and alerts
 

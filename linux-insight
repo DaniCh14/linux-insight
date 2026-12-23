@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+set -eu
+
+root=$(dirname "$(realpath "$0")")
+export PATH="$HOME/.local/share/linux-insight-tools/toolchain/bin:$PATH"
+dashboard=http://127.0.0.1:5173/
+started=()
+
+fail() {
+    if (( ${#started[@]} )); then
+        systemctl --user stop "${started[@]}" || true
+    fi
+    echo "$1" >&2
+    notify-send -u critical "Linux Insight" "$1" || true
+    exit 1
+}
+
+exec 9>"${XDG_RUNTIME_DIR:?}/linux-insight.lock"
+flock 9
+
+case ${1:-open} in
+    install)
+        desktop=$(xdg-user-dir DESKTOP)
+        shortcut="$desktop/Linux Insight.desktop"
+        # Restrict paths to characters safe in a quoted desktop Exec field.
+        [[ $root =~ ^[a-zA-Z0-9_./\ -]+$ ]] || fail "Unsupported project path."
+        set -C
+        cat > "$shortcut" <<ENTRY || fail "Cannot create $shortcut. Check for an existing shortcut."
+[Desktop Entry]
+Type=Application
+Name=Linux Insight
+Icon=org.gnome.SystemMonitor
+Exec="$root/linux-insight"
+Terminal=false
+Actions=Stop;
+
+[Desktop Action Stop]
+Name=Stop Linux Insight
+Exec="$root/linux-insight" stop
+ENTRY
+        chmod +x "$shortcut"
+        gio set "$shortcut" metadata::trusted true
+        exit 0 ;;
+    stop)
+        for unit in linux-insight-frontend linux-insight-backend; do
+            if systemctl --user is-active --quiet "$unit"; then
+                systemctl --user stop "$unit" || fail "Could not stop $unit."
+            fi
+        done
+        exit 0 ;;
+    open) ;;
+    *) echo "Usage: $0 [install|open|stop]" >&2; exit 2 ;;
+esac
+
+ready() {
+    curl --noproxy '*' -fs --max-time 1 "$1" | grep -Fq "$2"
+}
+
+start() {
+    local unit="linux-insight-$1" directory="$root/$1" url=$2 marker=$3
+    shift 3
+    ready "$url" "$marker" && return 0
+    if ! systemctl --user is-active --quiet "$unit"; then
+        systemd-run --user --quiet --collect --unit="$unit" \
+            --property=PartOf=graphical-session.target --working-directory="$directory" \
+            --setenv=PATH="$PATH" "$@" || fail "Could not start $unit. Check the installed dependencies."
+        started+=("$unit")
+    fi
+    for attempt in {1..60}; do
+        ready "$url" "$marker" && return 0
+        systemctl --user is-active --quiet "$unit" || break
+        sleep 0.25
+    done
+    fail "Could not reach $url. Check port availability and dependencies for $unit."
+}
+
+firefox_enabled() {
+    local config="${XDG_CONFIG_HOME:-$HOME/.config}/linux-insight"
+    [[ ${XDG_SESSION_TYPE:-} == x11 ]] || return 1
+    [[ $(xdg-settings get default-web-browser) == firefox.desktop ]] || return 1
+    if [[ ! -f $config/firefox ]]; then
+        command -v zenity >/dev/null || return 1
+        mkdir -p "$config" || return 1
+        if zenity --question --title="Linux Insight" --width=430 \
+            --ok-label="Enable Firefox tabs" --cancel-label="Skip" \
+            --text="Load Linux Insight Tabs at launch and open Firefox Process Manager for CPU and RAM estimates? The local extension can read and close web tabs. Enabling desktop accessibility lets other local applications inspect your interface. This setting stays on until you disable it."; then
+            gsettings set org.gnome.desktop.interface toolkit-accessibility true || return 1
+            echo enabled > "$config/firefox" || return 1
+        else
+            echo disabled > "$config/firefox"
+            return 1
+        fi
+    fi
+    [[ $(<"$config/firefox") == enabled ]] &&
+        [[ $(gsettings get org.gnome.desktop.interface toolkit-accessibility) == true ]]
+}
+
+backend=("$root/backend/.venv/bin/python" -m app.api.main)
+helper=(/usr/bin/python3 -I "$root/firefox-tabs/session.py")
+reuse=false
+refresh=()
+if firefox_enabled; then
+    reuse=true
+    startup=()
+    if ! pgrep -u "$UID" -x 'firefox(-bin)?' >/dev/null; then
+        startup=(--starting)
+        firefox --new-window 'about:processes?groupby=tab' 9>&- >/dev/null 2>&1 &
+    fi
+    result=$(timeout 45 "${helper[@]}" "${startup[@]}" 2>/dev/null) || true
+    if [[ $result == reload* ]]; then
+        refresh=(--reload)
+    fi
+    pid=${result##*$'\n'}
+    if [[ $pid =~ ^[1-9][0-9]*$ ]]; then
+        binding="LINUX_INSIGHT_FIREFOX_PID=$pid"
+        backend=(/usr/bin/env "$binding" "${backend[@]}")
+        if systemctl --user is-active --quiet linux-insight-backend &&
+            ! systemctl --user show -p ExecStart --value linux-insight-backend | grep -Fq "$binding "; then
+            systemctl --user stop linux-insight-backend || fail "Could not reconnect Firefox."
+        fi
+    else
+        notify-send "Linux Insight" "Firefox setup incomplete. Check the add-on and Process Manager windows." || true
+    fi
+fi
+
+start backend http://127.0.0.1:8000/api/v1/health '"status":"ok"' "${backend[@]}"
+start frontend "$dashboard" 'Linux Insight</title>' \
+    "$root/frontend/node_modules/.bin/vite"
+
+started=()
+if $reuse; then
+    timeout 20 "${helper[@]}" --dashboard "${refresh[@]}" 2>/dev/null ||
+        fail "Could not select the dashboard. Check Firefox before opening $dashboard."
+else
+    xdg-open "$dashboard" 9>&- || fail "Open $dashboard in your browser."
+fi

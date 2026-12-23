@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { within, act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Metrics } from '../types/metrics'
 import { append, type History } from '../hooks/useMetrics'
@@ -6,17 +6,38 @@ import { Dashboard } from './Dashboard'
 
 const measured_at = '2026-01-01T10:20:30Z'
 const ok = { measured_at, error: null }
+const absent = { measured_at, error: 'unavailable' as const, value: null }
 const snapshot: Metrics = {
+  vulkan_heap_bytes: absent,
+  modules: absent,
+  processes: absent,
+  processor: absent,
+  gpu: absent,
+  sensors: absent,
+  batteries: absent,
+  drives: absent,
   cpu: { ...ok, value: { busy_seconds: 10, idle_seconds: 20, usage_percent: 0, status: 'ok' } },
   memory: {
     ram: { ...ok, value: { total_bytes: 4096, available_bytes: 3072 } },
     swap: { ...ok, value: { total_bytes: 0, available_bytes: 0 } },
   },
   disk: { ...ok, value: { total_bytes: 1024, available_bytes: 256, used_bytes: 512 } },
-  network: { ...ok, value: { interfaces: {
-    test0: { received_bytes: 2048, sent_bytes: 0, received_bytes_per_second: 1024,
-      sent_bytes_per_second: 0, status: 'ok' },
-  } } },
+  network: {
+    ...ok,
+    value: {
+      interfaces: {
+        test0: {
+          model: null,
+          speed_bits_per_second: 100000000,
+          received_bytes: 2048,
+          sent_bytes: 0,
+          received_bytes_per_second: 1024,
+          sent_bytes_per_second: 0,
+          status: 'ok',
+        },
+      },
+    },
+  },
 }
 
 const sockets: Socket[] = []
@@ -36,11 +57,14 @@ beforeEach(() => {
   vi.useFakeTimers()
   sockets.length = 0
   vi.stubGlobal('WebSocket', Socket)
-  vi.stubGlobal('ResizeObserver', class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  })
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
 })
 
 afterEach(() => {
@@ -54,11 +78,18 @@ test('loads a snapshot, preserving zeros, reserved disk space and UTC times', ()
   expect(screen.getByText('Loading measurements…')).toBeTruthy()
   sockets[0]!.sendSample(snapshot)
   expect(screen.getByText(/Live ·/)).toBeTruthy()
-  for (const text of ['0.0', '1 KiB of 4 KiB used', 'No capacity configured',
-    '512 B of 1 KiB used', 'test0', '1 KiB/s', '0 B/s']) {
+  for (const text of [
+    '0.0',
+    '1 KiB of 4 KiB used',
+    'No capacity configured',
+    '512 B of 1 KiB used',
+    'test0',
+    '1 KiB/s',
+    '0 B/s',
+  ]) {
     expect(screen.getByText(text)).toBeTruthy()
   }
-  expect(screen.getAllByText('10:20:30 UTC')).toHaveLength(5)
+  expect(screen.getAllByText('10:20:30 UTC')).toHaveLength(6)
 })
 
 test('isolates failed sources and explains missing rates', () => {
@@ -69,13 +100,15 @@ test('isolates failed sources and explains missing rates', () => {
   render(<Dashboard />)
   sockets[0]!.sendSample(partial)
   expect(screen.getByText('Access denied')).toBeTruthy()
-  expect(screen.getByText('Unavailable')).toBeTruthy()
+  expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(0)
   expect(screen.getByText('Counter reset')).toBeTruthy()
   expect(screen.getByText('test0')).toBeTruthy()
 })
 
 function advance(ms: number) {
-  act(() => { vi.advanceTimersByTime(ms) })
+  act(() => {
+    vi.advanceTimersByTime(ms)
+  })
 }
 
 function next(second: number) {
@@ -125,7 +158,8 @@ test('bounds history, ignores duplicates and marks missing intervals', () => {
   let history: History = []
   for (let i = 0; i < 80; i++) history = append(history, next(i), false)
   expect(history).toHaveLength(60)
-  expect(history[0]).toEqual(next(20))
+  expect(history[0]?.cpu).toEqual(next(20).cpu)
+  expect(history[0]).not.toHaveProperty('processes')
   expect(append(history, next(79), false)).toBe(history)
   history = append(history, next(82), false)
   expect(history).toHaveLength(60)
@@ -139,4 +173,310 @@ test('cancels a scheduled retry on unmount', () => {
   unmount()
   advance(60000)
   expect(sockets).toHaveLength(1)
+})
+
+test('changes colors, order and cadence without disconnecting or adding gaps', () => {
+  render(<Dashboard />)
+  sockets[0]!.sendSample(snapshot)
+  fireEvent.click(screen.getByText('Light theme'))
+  fireEvent.click(screen.getByText('Settings'))
+  fireEvent.click(screen.getByLabelText('Move CPU down'))
+  fireEvent.change(screen.getByLabelText('CPU color'), { target: { value: 'Rose' } })
+  fireEvent.change(screen.getByLabelText('Refresh interval'), { target: { value: '5' } })
+  fireEvent.click(screen.getByText('Overview'))
+  expect(screen.getAllByRole('heading')[1]?.textContent).toBe('RAM')
+  for (let i = 1; i <= 4; i++) sockets[0]!.sendSample(next(i))
+  expect(screen.getByRole('img', { name: /CPU usage/ }).getAttribute('aria-label')).not.toContain(
+    '0.0,',
+  )
+  sockets[0]!.sendSample(next(5))
+  expect(screen.getByRole('img', { name: /CPU usage.*0.0, 0.0/ })).toBeTruthy()
+  fireEvent.click(screen.getByTitle('Inspect CPU history'))
+  const chart = screen.getByRole('slider', { name: 'CPU history' })
+  fireEvent.focus(chart)
+  expect(chart.getAttribute('aria-valuetext')).toContain('10:20:35.000 UTC · 0.0%')
+  fireEvent.keyDown(chart, { key: 'ArrowLeft' })
+  expect(chart.getAttribute('aria-valuetext')).toContain('10:20:30.000')
+  sockets[0]!.sendSample(next(8))
+  expect(screen.getByRole('img', { name: /CPU usage.*gap/ })).toBeTruthy()
+  expect(sockets).toHaveLength(1)
+})
+
+test('groups apps, sorts individual processes, cancels and separately confirms force', async () => {
+  Object.assign(HTMLDialogElement.prototype, {
+    showModal(this: HTMLDialogElement) {
+      this.open = true
+    },
+    close(this: HTMLDialogElement) {
+      this.open = false
+    },
+  })
+  const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ status: 'pending' }) })
+  vi.stubGlobal('fetch', fetch)
+  const row = {
+    application: null,
+    executable: null,
+    pid: 42,
+    name: 'Example',
+    cpu_percent: 2,
+    rss_bytes: 1024,
+    start: 100,
+    owned: true,
+  }
+  const processes = { ...ok, value: { rows: [row, { ...row, owned: false, pid: 3 }] } }
+  render(<Dashboard />)
+  sockets[0]!.sendSample({ ...snapshot, processes })
+  fireEvent.click(screen.getByText('Processes'))
+  expect(screen.queryByRole('button', { name: 'Browser Tabs' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'System' }))
+  expect(screen.queryByText('End task')).toBeNull()
+  fireEvent.click(screen.getByText('User'))
+  expect(screen.queryByText('Protected')).toBeNull()
+  fireEvent.click(screen.getByText('Firefox Tabs'))
+  expect(screen.queryByRole('table')).toBeNull()
+  expect(document.getElementById('linux-insight-tabs')).toBeTruthy()
+  fireEvent.click(screen.getByText('All'))
+  expect(screen.getByText('4.0%')).toBeTruthy()
+  expect(screen.getByText('2 KiB')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'PID' }))
+  expect(screen.getAllByRole('row')[1]?.textContent).toContain('Protected')
+  fireEvent.click(screen.getByText('End task'))
+  expect(screen.getByText(/Example .*42/)).toBeTruthy()
+  fireEvent.click(screen.getByText('Cancel'))
+  expect(fetch).not.toHaveBeenCalled()
+  for (const action of ['End task', 'Force stop']) {
+    fireEvent.click(screen.getByText(action))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.queryByLabelText(/Control code/)).toBeNull()
+    await act(async () => {
+      fireEvent.click(dialog.getByRole('button', { name: action }))
+    })
+  }
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({
+    pid: 42,
+    start: 100,
+    name: 'Example',
+    action: 'end',
+    confirmed: true,
+  })
+  expect(JSON.parse(fetch.mock.calls[1]![1].body).action).toBe('force')
+  sockets[0]!.sendSample({ ...next(1), processes: { ...ok, value: { rows: [] } } })
+  expect(screen.queryByText('End task')).toBeNull()
+  vi.restoreAllMocks()
+})
+
+test('separates integrated memory from dedicated VRAM, health and charge', () => {
+  const gpu = {
+    ...ok,
+    value: {
+      devices: {
+        card9: {
+          model: 'Intel',
+          integrated: true,
+          source: 'DRM',
+          usage_percent: 0,
+          resident_bytes: 1024,
+          shared_bytes: 2048,
+          reserved_used_bytes: 0,
+          reserved_total_bytes: null,
+          vram_used_bytes: null,
+          vram_total_bytes: null,
+        },
+      },
+    },
+  }
+  render(<Dashboard />)
+  sockets[0]!.sendSample({
+    ...snapshot,
+    vulkan_heap_bytes: { ...ok, value: 3 * 1024 ** 3 },
+    gpu,
+    batteries: { ...ok, value: [{ name: 'BAT9', charge_percent: 70, health_percent: 90 }] },
+  })
+  fireEvent.click(screen.getByText('GPU & Graphics'))
+  expect(screen.getByText(/3 GiB · shared/)).toBeTruthy()
+  expect(screen.getByText(/Integrated · Uses system RAM/)).toBeTruthy()
+  expect(screen.getByText('0 B allocated / Unavailable total')).toBeTruthy()
+  fireEvent.click(screen.getByText('Power & Thermals'))
+  expect(screen.queryByText(/GPU · card9/)).toBeNull()
+  expect(screen.queryByRole('slider', { name: /GPU/ })).toBeNull()
+  expect(screen.getByText('Battery · BAT9').querySelector('.battery-level')).toBeTruthy()
+  expect(screen.getByText('Charge').parentElement?.lastElementChild?.textContent).toBe('70.0%')
+  expect(screen.getByText('Health').nextElementSibling?.textContent).toBe('90.0%')
+})
+
+test('searches each child, executable and window without offering to kill a tab host', async () => {
+  const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => [{ pid: 42, start: 100 }] })
+  vi.stubGlobal('fetch', fetch)
+  const row = {
+    pid: 42,
+    name: 'Renderer',
+    application: 'Example Studio',
+    executable: 'long-executable-name',
+    owned: true,
+    start: 100,
+    cpu_percent: 0,
+    rss_bytes: 1024,
+  }
+  const processes = { ...ok, value: { rows: [row, { ...row, pid: 43, name: 'Helper' }] } }
+  render(<Dashboard />)
+  sockets[0]!.sendSample({ ...snapshot, processes })
+  fireEvent.click(screen.getByText('Processes'))
+  const input = screen.getByLabelText('Filter processes')
+  const find = (value: string) => fireEvent.change(input, { target: { value } })
+  for (const label of ['  STUDIO ', 'long-executable']) {
+    find(label)
+    expect(screen.getAllByRole('row')).toHaveLength(3)
+  }
+  find('helper')
+  expect(screen.getAllByRole('row')).toHaveLength(2)
+  expect(screen.getByText('43')).toBeTruthy()
+  find('YouTube')
+  await act(async () => vi.advanceTimersByTimeAsync(250))
+  expect(screen.getByText('Window · YouTube')).toBeTruthy()
+  expect(screen.queryByText('End task')).toBeNull()
+  sockets[0]!.sendSample({
+    ...next(1),
+    processes: { ...ok, value: { rows: [{ ...row, start: 101 }] } },
+  })
+  expect(screen.queryByText('Window · YouTube')).toBeNull()
+  find('42')
+  expect(screen.getByText('End task')).toBeTruthy()
+  find('')
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
+
+test('deep link finds a background media session even without a window match', async () => {
+  window.history.replaceState(null, '', '/#processes?search=YouTube')
+  try {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue({ ok: true, json: async () => [{ pid: 42, start: 100, source: 'media' }] })
+    vi.stubGlobal('fetch', fetch)
+    const row = {
+      pid: 42,
+      start: 100,
+      owned: true,
+      name: 'browser-bin',
+      application: 'Browser',
+      executable: null,
+      cpu_percent: 1,
+      rss_bytes: 1024,
+    }
+    render(<Dashboard />)
+    sockets[0]!.sendSample({ ...snapshot, processes: { ...ok, value: { rows: [row] } } })
+    await act(async () => vi.advanceTimersByTimeAsync(250))
+    expect(screen.getByText('Media · YouTube')).toBeTruthy()
+    expect(screen.getByText('Hosted by Browser')).toBeTruthy()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.getByText('How to close a Firefox tab')).toBeTruthy()
+    expect(document.getElementById('linux-insight-tabs')?.dataset.search).toBe('youtube')
+    expect(screen.queryByText('End task')).toBeNull()
+    expect(screen.queryByText('Top apps by CPU')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Filter processes'), { target: { value: '' } })
+    expect(screen.getByText('End task')).toBeTruthy()
+  } finally {
+    window.history.replaceState(null, '', '/')
+  }
+})
+
+test('shares only live user-owned Firefox content metrics with the tab panel', () => {
+  const row = {
+    pid: 123,
+    start: 42,
+    name: 'Isolated Web Co',
+    owned: true,
+    cpu_percent: 0,
+    rss_bytes: 1024,
+    executable: 'firefox-bin',
+    application: 'Firefox',
+  }
+  const rows = [
+    row,
+    { ...row, owned: false, pid: 124 },
+    { ...row, name: 'firefox-bin', pid: 125 },
+    { ...row, executable: 'other', pid: 126 },
+  ]
+  render(<Dashboard />)
+  sockets[0]!.sendSample({ ...snapshot, processes: { ...ok, value: { rows } } })
+  fireEvent.click(screen.getByText('Processes'))
+  const panel = document.getElementById('linux-insight-tabs')!
+  expect(document.querySelector('tbody [data-brand="firefoxbrowser"]')).toBeTruthy()
+  expect(document.querySelector('.leaders [data-brand="firefoxbrowser"]')).toBeTruthy()
+  expect(JSON.parse(panel.dataset.firefox!)).toEqual([
+    { pid: 123, start: 42, cpu: 0, ram: 1024, cpuLabel: '0.0%', ramLabel: '1 KiB' },
+  ])
+  act(() => sockets[0]!.onclose?.())
+  expect(panel.dataset.firefox).toBeUndefined()
+})
+
+test('overview keeps history collapsed and puts the read-only tab summary before traffic', () => {
+  render(<Dashboard />)
+  sockets[0]!.sendSample(snapshot)
+  const summary = document.getElementById('linux-insight-tabs')!
+  expect(summary.dataset.compact).toBe('true')
+  expect(
+    screen.getByText('Network traffic').compareDocumentPosition(summary) &
+      Node.DOCUMENT_POSITION_PRECEDING,
+  ).toBeTruthy()
+  expect(screen.getByTitle('Inspect RAM history').parentElement?.hasAttribute('open')).toBe(false)
+  fireEvent.click(screen.getByText('CPU & RAM'))
+  expect(screen.getByRole('slider', { name: 'CPU history' })).toBeTruthy()
+  expect(
+    within(screen.getByRole('slider', { name: 'CPU history' })).getByText('Scale 0–25%'),
+  ).toBeTruthy()
+  fireEvent.click(screen.getByText('Processes'))
+  expect(document.getElementById('linux-insight-tabs')!.dataset.compact).toBeUndefined()
+})
+
+test('shows local boot time from the sample consistently across views', () => {
+  const boot = '2025-12-30T06:00:30Z'
+  const processor = {
+    ...ok,
+    value: {
+      model: 'Example',
+      cores: [],
+      uptime_seconds: 188400,
+      booted_at: boot,
+      uptime_source: 'timesync' as const,
+    },
+  }
+  render(<Dashboard />)
+  sockets[0]!.sendSample({ ...snapshot, processor })
+  const checkBoot = () => {
+    const times = screen.getAllByText(/^Started /)
+    expect(times).toHaveLength(2)
+    for (const time of times) {
+      expect(time.getAttribute('datetime')).toBe(boot)
+      expect(time.textContent).toContain(new Date(boot).toLocaleTimeString('en-GB'))
+      expect(time.title).toContain('First clock sync')
+    }
+  }
+  checkBoot()
+  fireEvent.click(screen.getByText('CPU & RAM'))
+  expect(screen.getByText('2d 4 h 20 min')).toBeTruthy()
+  checkBoot()
+})
+
+test('distinguishes physical cores from logical CPUs and tolerates missing topology', () => {
+  const cores = ['cpu0', 'cpu1', 'cpu4'].map((name) => ({
+    name, usage_percent: 5, frequency_mhz: null, policy_cpus: null,
+  }))
+  const processor = {
+    ...ok,
+    value: { model: 'Example', cores, physical_cores: 2, uptime_seconds: 30 },
+  }
+  render(<Dashboard />)
+  sockets[0]!.sendSample({ ...snapshot, processor })
+  expect(screen.getByText('2 physical cores · 3 logical CPUs')).toBeTruthy()
+  fireEvent.click(screen.getByText('CPU & RAM'))
+  const stat = (name: string) => screen.getByRole('heading', { name }).nextElementSibling?.textContent
+  expect(stat('Physical cores')).toBe('2')
+  expect(stat('Logical CPUs')).toBe('3')
+  sockets[0]!.sendSample({
+    ...next(1),
+    processor: { ...ok, value: { ...processor.value, physical_cores: null } },
+  })
+  expect(stat('Physical cores')).toBe('Unavailable')
+  expect(stat('Logical CPUs')).toBe('3')
 })

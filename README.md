@@ -1,8 +1,16 @@
 # Linux Insight
 
-Linux Insight is a local system monitor for a Linux laptop. The first release will show real measurements, processes and available sensors in a browser. Later releases will add local history, alerts, service and log inspection, and optional conversational diagnostics.
+Linux Insight is a local system monitor for a Linux laptop. It shows live measurements, processes and available sensors in a browser. Later releases will add local history, alerts, service and log inspection, and optional conversational diagnostics.
 
-**Stage 4 — Live dashboard.** After environment setup, follow the [backend guide](backend/README.md) to start the API and the [frontend guide](frontend/README.md) to open the React dashboard in a second terminal. The dashboard streams CPU, RAM, swap, root filesystem usage and per-interface traffic from a shared local sampler. See the [development plan](docs/PLAN.md) for verification results and later stages.
+**Stage 5 — Local system monitor.** After environment setup, follow the [backend guide](backend/README.md) to start the API and the [frontend guide](frontend/README.md) to open the React dashboard in a second terminal. Explore live resource charts, storage and network rates, process rankings and hardware across seven sidebar views. Confirm process actions directly in the dashboard. The API checks local ownership automatically. See the [development plan](docs/PLAN.md) for verification results and later stages.
+
+## Open from the desktop
+
+On GNOME with a systemd user session, install the dependencies once with the [backend](backend/README.md) and [frontend](frontend/README.md) setup commands. Run `./linux-insight install` from the project root once. Double-click **Linux Insight** on the desktop or run `./linux-insight`. The launcher uses curl to check both local servers before opening the [dashboard](http://127.0.0.1:5173/) in your default browser. It works offline and reuses running servers.
+
+On X11 with Firefox as the default browser, choose **Enable Firefox tabs** to [load the local extension and connect CPU and RAM estimates](firefox-tabs/README.md#desktop-launcher). The launcher remembers this choice, reloads the temporary add-on after Firefox restarts and uses two Firefox windows for the dashboard and Process Manager. It reuses existing windows when available. Choose **Skip** to continue without automatic Firefox integration.
+
+Closing a tab leaves the services running until logout. Use **Stop Linux Insight** where desktop actions are supported, or run `./linux-insight stop` from the project root. This stops only the services managed by the launcher. If you move the project, remove the old shortcut and reinstall it.
 
 ## Check the development environment
 
@@ -25,7 +33,7 @@ node --version
 npm --version
 ```
 
-The [configuration example](.env.example) describes planned defaults. The collectors run offline and require only Python and psutil. Future credentials belong in the backend environment only.
+The [configuration example](.env.example) describes planned defaults. The collectors work offline. The optional Intel Vulkan heap reading uses a locally installed vulkaninfo. Future credentials belong in the backend environment only.
 
 ## Navigate the project
 
@@ -36,6 +44,7 @@ The [configuration example](.env.example) describes planned defaults. The collec
 | Approved choices and trade-offs | [Decision log](docs/DECISIONS.md) |
 | Backend and Linux data sources | [Backend guide](backend/README.md) |
 | Browser dashboard | [Frontend guide](frontend/README.md) |
+| Individual Firefox tabs | [Optional Firefox extension](firefox-tabs/README.md) |
 | Codex workflow, checks and documentation rules | [Project instructions](AGENTS.md) |
 
 Use one branch per approved stage and separate changes into atomic commits. Check the diff, run applicable checks and record actual results before requesting publication. Keep private measurements, logs and credentials out of Git.
