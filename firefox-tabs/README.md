@@ -14,9 +14,11 @@ To update an already loaded temporary copy, open `about:debugging#/runtime/this-
 
 On X11 with Firefox as the default browser, open [Linux Insight](../README.md#open-from-the-desktop) and choose **Enable Firefox tabs** once. This enables desktop accessibility, which can expose interface contents to other local apps. The launcher remembers the choice in `~/.config/linux-insight/firefox` under the default configuration path. Choose **Skip** to leave accessibility unchanged. Remove the preference file to choose again. To turn accessibility off separately, if you do not need it for other tools, run `gsettings set org.gnome.desktop.interface toolkit-accessibility false`.
 
-The launcher uses two Firefox windows, one for Linux Insight and one for Process Manager. It looks for existing pages before opening missing ones. Keep Process Manager unminimized with its tab selected. Older duplicates and unrelated windows are left untouched. If dashboard activation fails, the launcher reports the problem without retrying in another window.
+The launcher opens one Firefox window with two tabs, **Debugging - Runtime / this-firefox** and **Process Manager**. It reuses the window on subsequent launches and restores either missing tab. It leaves existing duplicates and unrelated windows alone. Keep Process Manager selected and the window unminimized for CPU and RAM estimates.
 
-After restarting Firefox, launch Linux Insight again. You do not need to enable integration again. Suspend and resume preserve the add-on while Firefox stays running. The [session helper](session.py) loads the extension using an existing debugging page or a temporary tab in the Process Manager window. Let the file picker finish without switching focus. The helper closes its own setup tab if it can still identify it safely, then refreshes the dashboard after setup.
+The servers start automatically. Open the [dashboard](http://127.0.0.1:5173/) manually in another window of the same profile to view estimates. Selecting the dashboard in the same window hides Process Manager and interrupts estimates.
+
+After restarting Firefox, launch Linux Insight again. The [session helper](session.py) checks the setup tab, loads the local extension if missing and returns to Process Manager. Let the file picker finish without switching focus. Refresh any dashboard already open after installation.
 
 The launcher expands collapsed site groups in Process Manager. If new groups appear collapsed, expand them or launch Linux Insight again. Tabs marked **Unloaded** have no readings until you visit them again. The launcher reconnects its own API when the Firefox process changes. Stop any manually started API before launching if you want automatic estimates.
 

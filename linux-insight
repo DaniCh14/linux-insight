@@ -97,20 +97,15 @@ firefox_enabled() {
 
 backend=("$root/backend/.venv/bin/python" -m app.api.main)
 helper=(/usr/bin/python3 -I "$root/firefox-tabs/session.py")
-reuse=false
-refresh=()
+integrated=false
 if firefox_enabled; then
-    reuse=true
+    integrated=true
     startup=()
     if ! pgrep -u "$UID" -x 'firefox(-bin)?' >/dev/null; then
         startup=(--starting)
         firefox --new-window 'about:processes?groupby=tab' 9>&- >/dev/null 2>&1 &
     fi
-    result=$(timeout 45 "${helper[@]}" "${startup[@]}" 2>/dev/null) || true
-    if [[ $result == reload* ]]; then
-        refresh=(--reload)
-    fi
-    pid=${result##*$'\n'}
+    pid=$(timeout 45 "${helper[@]}" "${startup[@]}" 2>/dev/null) || true
     if [[ $pid =~ ^[1-9][0-9]*$ ]]; then
         binding="LINUX_INSIGHT_FIREFOX_PID=$pid"
         backend=(/usr/bin/env "$binding" "${backend[@]}")
@@ -119,7 +114,7 @@ if firefox_enabled; then
             systemctl --user stop linux-insight-backend || fail "Could not reconnect Firefox."
         fi
     else
-        notify-send "Linux Insight" "Firefox setup incomplete. Check the add-on and Process Manager windows." || true
+        notify-send "Linux Insight" "Firefox setup incomplete. Check the add-on and Process Manager tabs." || true
     fi
 fi
 
@@ -128,9 +123,6 @@ start frontend "$dashboard" 'Linux Insight</title>' \
     "$root/frontend/node_modules/.bin/vite"
 
 started=()
-if $reuse; then
-    timeout 20 "${helper[@]}" --dashboard "${refresh[@]}" 2>/dev/null ||
-        fail "Could not select the dashboard. Check Firefox before opening $dashboard."
-else
+if ! $integrated; then
     xdg-open "$dashboard" 9>&- || fail "Open $dashboard in your browser."
 fi

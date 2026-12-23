@@ -6,9 +6,9 @@ Linux Insight is a local system monitor for a Linux laptop. It shows live measur
 
 ## Open from the desktop
 
-On GNOME with a systemd user session, install the dependencies once with the [backend](backend/README.md) and [frontend](frontend/README.md) setup commands. Run `./linux-insight install` from the project root once. Double-click **Linux Insight** on the desktop or run `./linux-insight`. The launcher uses curl to check both local servers before opening the [dashboard](http://127.0.0.1:5173/) in your default browser. It works offline and reuses running servers.
+On GNOME with a systemd user session, install the dependencies once with the [backend](backend/README.md) and [frontend](frontend/README.md) setup commands. Run `./linux-insight install` from the project root once. Double-click **Linux Insight** on the desktop or run `./linux-insight`. The launcher uses curl to check both local servers and opens the [dashboard](http://127.0.0.1:5173/) in your default browser unless Firefox integration is enabled. It works offline and reuses running servers.
 
-On X11 with Firefox as the default browser, choose **Enable Firefox tabs** to [load the local extension and connect CPU and RAM estimates](firefox-tabs/README.md#desktop-launcher). The launcher remembers this choice, reloads the temporary add-on after Firefox restarts and uses two Firefox windows for the dashboard and Process Manager. It reuses existing windows when available. Choose **Skip** to continue without automatic Firefox integration.
+On X11 with Firefox as the default browser, choose **Enable Firefox tabs** to [load the local extension and connect CPU and RAM estimates](firefox-tabs/README.md#desktop-launcher). The launcher remembers this choice, reloads the temporary add-on after Firefox restarts and keeps the setup tab and Process Manager in one Firefox window. Reopening reuses the tabs. With integration enabled, open the [dashboard](http://127.0.0.1:5173/) manually in another window to keep Process Manager visible. Choose **Skip** to continue without automatic Firefox integration.
 
 Closing a tab leaves the services running until logout. Use **Stop Linux Insight** where desktop actions are supported, or run `./linux-insight stop` from the project root. This stops only the services managed by the launcher. If you move the project, remove the old shortcut and reinstall it.
 

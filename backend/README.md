@@ -122,14 +122,14 @@ Results contain only the matching process IDs, start ticks and source (window or
 
 ### Firefox tab estimates
 
-The [optional Firefox extension](../firefox-tabs/README.md#automatic-estimates-for-one-firefox-session) uses a dedicated Firefox Process Manager window. Support was checked with Firefox 162 in English on Linux X11. The system interpreter at `/usr/bin/python3` needs PyGObject and Atspi 2.0. The regular API command leaves this integration off. To opt in for a running browser with accessibility already available, run these commands from `backend/` in place of the usual API command. Enter the main browser PID shown by Firefox.
+The [optional Firefox extension](../firefox-tabs/README.md#automatic-estimates-for-one-firefox-session) reads the visible Firefox Process Manager tab. It can share a window with the extension setup tab. Support was checked with Firefox 162 in English on Linux X11. The system interpreter at `/usr/bin/python3` needs PyGObject and Atspi 2.0. The regular API command leaves this integration off. To opt in for a running browser with accessibility already available, run these commands from `backend/` in place of the usual API command. Enter the main browser PID shown by Firefox.
 
 ```bash
 read -r -p "Firefox main PID " browser_pid
 LINUX_INSIGHT_FIREFOX_PID="$browser_pid" uv run --offline --locked python -m app.api.main
 ```
 
-The bridge never changes desktop accessibility settings. Accessibility can expose interface contents to other local applications. Use it only in a trusted session. Closing the manager window stops readings. Exiting that browser process ends the association even if the PID is reused.
+The bridge never changes desktop accessibility settings. Accessibility can expose interface contents to other local applications. Use it only in a trusted session. Hiding or closing the manager tab stops readings. Exiting that browser process ends the association even if the PID is reused.
 
 POST `/api/v1/processes/firefox` accepts a 32-character lowercase hexadecimal nonce as plain text with the same origin and socket checks as window search. Up to four requests can enter verification and lookup together. Each verified request waits up to 850 ms for its turn. One helper runs at a time with a two-second timeout and a separate nonce for each request. The helper checks the browser process and document URL, reads individual tab rows and returns a Unix observation timestamp and lists of individual estimates keyed by SHA-256 of nonce plus title. Titles and addresses are never logged or returned. A viewer knowing the nonce can test title guesses. CPU is a percentage of the whole computer with a separate flag for values below 0.01%. Memory in bytes is converted from Firefox's rounded binary units. Unsupported formats and missing cells are unavailable. A missing source returns null.
 
