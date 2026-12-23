@@ -96,12 +96,20 @@ firefox_enabled() {
 }
 
 backend=("$root/backend/.venv/bin/python" -m app.api.main)
+helper=(/usr/bin/python3 -I "$root/firefox-tabs/session.py")
+reuse=false
+refresh=()
 if firefox_enabled; then
+    reuse=true
     if ! pgrep -u "$UID" -x 'firefox(-bin)?' >/dev/null; then
-        firefox --new-window 'about:debugging#/runtime/this-firefox' 9>&- >/dev/null 2>&1 &
+        firefox --new-window 'about:processes?groupby=tab' 9>&- >/dev/null 2>&1 &
     fi
-    if pid=$(timeout 30 /usr/bin/python3 -I "$root/firefox-tabs/session.py" 2>/dev/null) &&
-        [[ $pid =~ ^[1-9][0-9]*$ ]]; then
+    result=$(timeout 45 "${helper[@]}" 2>/dev/null) || true
+    if [[ $result == reload* ]]; then
+        refresh=(--reload)
+    fi
+    pid=${result##*$'\n'}
+    if [[ $pid =~ ^[1-9][0-9]*$ ]]; then
         binding="LINUX_INSIGHT_FIREFOX_PID=$pid"
         backend=(/usr/bin/env "$binding" "${backend[@]}")
         if systemctl --user is-active --quiet linux-insight-backend &&
@@ -118,5 +126,11 @@ start frontend "$dashboard" 'Linux Insight</title>' \
     "$root/frontend/node_modules/.bin/vite"
 
 started=()
-flock -u 9
-xdg-open "$dashboard" || fail "Open $dashboard in your browser."
+if $reuse; then
+    if timeout 20 "${helper[@]}" --dashboard "${refresh[@]}" 2>/dev/null; then
+        exit 0
+    else
+        notify-send "Linux Insight" "Could not select the dashboard. Trying the default browser." || true
+    fi
+fi
+xdg-open "$dashboard" 9>&- || fail "Open $dashboard in your browser."
