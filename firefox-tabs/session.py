@@ -1,5 +1,6 @@
 """Load the local add-on through Firefox's UI on an accessible X11 desktop."""
 
+import os
 import subprocess
 import sys
 import time
@@ -12,9 +13,9 @@ gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi as A
 from gi.repository import GLib
 
+DASHBOARD = "http://127.0.0.1:5173/"
 DEBUG = "about:debugging#/runtime/this-firefox"
 MANAGER = "about:processes?groupby=tab"
-TITLES = {MANAGER: "Process Manager", DEBUG: "Debugging - Runtime / this-firefox"}
 PICKER = "Select manifest.json file or .xpi/.zip archive"
 MANIFEST = Path(__file__).resolve().with_name("manifest.json")
 A.set_timeout(300, 500)
@@ -50,8 +51,12 @@ def browser():
     return apps[0] if apps else None
 
 
-def document(frame, url):
-    nodes = [frame]
+def matches(actual, url):
+    return actual == url or (url == DASHBOARD and actual.startswith(DASHBOARD + "#"))
+
+
+def document(app, url):
+    nodes = children(app)
     for role in ("panel", "scroll pane", "internal frame", "document web"):
         nodes = [c for n in nodes for c in children(n) if c.get_role_name() == role]
     return next(
@@ -59,7 +64,7 @@ def document(frame, url):
             n
             for n in nodes
             if n.get_state_set().contains(A.StateType.SHOWING)
-            and n.get_document_attributes().get("DocURL") == url
+            and matches(n.get_document_attributes().get("DocURL", ""), url)
         ),
         None,
     )
@@ -112,59 +117,108 @@ def controls(frame):
             yield from walk(toolbar)
 
 
+def find_page(app, url, title):
+    page = document(app, url)
+    if not page:
+        # Inactive tabs may have no accessible document until selected.
+        other = document(app, MANAGER if url == DASHBOARD else DASHBOARD)
+        for frame in children(app):
+            if other and frame == frame_of(other):
+                continue
+            for tab in controls(frame):
+                if (
+                    tab.get_role_name() == "page tab"
+                    and tab.get_name() == title
+                    and tab.do_action(0)
+                ):
+                    # Selecting a tab alone may leave its window minimized.
+                    if not activate(app, tab):
+                        raise RuntimeError("Cannot restore Firefox window")
+                    try:
+                        page = wait(lambda: document(app, url), 2)
+                    except TimeoutError:
+                        continue
+                    break
+            if page:
+                break
+    return page
+
+
+def show_dashboard(app, reload):
+    page = find_page(app, DASHBOARD, "System overview · Linux Insight")
+    if not page:
+        # A regular new tab would hide Process Manager in the active window.
+        new_window(app, DASHBOARD)
+        return
+    if not activate(app, page):
+        raise RuntimeError("Cannot focus dashboard")
+    if reload:
+        button = next(
+            n
+            for n in controls(frame_of(page))
+            if n.get_attributes().get("id") == "reload-button"
+        )
+        if not button.do_action(0):
+            raise RuntimeError("Cannot refresh dashboard")
+
+
+def new_window(app, url):
+    subprocess.run(
+        ["firefox", "--new-window", url], check=True, stdout=subprocess.DEVNULL
+    )
+    return wait(lambda: document(app, url), 10)
+
+
 def tabs(frame):
     return [node for node in controls(frame) if node.get_role_name() == "page tab"]
 
 
-def find_page(frame, url):
-    page = document(frame, url)
-    if page:
-        return page
-    # Inactive tabs may have no accessible document until selected.
-    for tab in tabs(frame):
-        if tab.get_name() == TITLES[url] and tab.do_action(0):
-            return wait(lambda: document(frame, url))
-    return None
+def close_setup(app, frame, page, previous):
+    # Never close a pre-existing tab or one that has navigated away.
+    current = tabs(frame)
+    added = [tab for tab in current if tab not in previous]
+    if (
+        len(added) != 1
+        or not added[0].get_state_set().contains(A.StateType.SELECTED)
+        or document(app, DEBUG) != page
+        or frame_of(page) != frame
+    ):
+        return
+    for button in children(added[0]):
+        if button.get_role_name() == "push button" and button.get_name() == "Close tab":
+            button.do_action(0)
+            return
 
 
-def visible_manager(app):
-    for frame in children(app):
-        if page := document(frame, MANAGER):
-            return page
-
-
-def open_tab(app, page, url):
-    frame = frame_of(page)
-    if not activate(app, page):
-        raise RuntimeError("Cannot focus Firefox")
-    subprocess.run(["firefox", "--new-tab", url], check=True, stdout=subprocess.DEVNULL)
-    return wait(lambda: document(frame, url), 10)
+def setup_extension(app, manager):
+    debug = document(app, DEBUG)
+    if debug:
+        load(app, debug)
+        return
+    if not activate(app, manager):
+        raise RuntimeError("Cannot focus Process Manager")
+    frame = frame_of(manager)
+    previous = tabs(frame)
+    subprocess.run(
+        ["firefox", "--new-tab", DEBUG], check=True, stdout=subprocess.DEVNULL
+    )
+    page = wait(lambda: document(app, DEBUG), 10)
+    try:
+        load(app, page)
+    finally:
+        close_setup(app, frame, page, previous)
 
 
 def show_manager(app, starting):
     if starting:
         # The launcher already requested this window while starting Firefox.
-        return wait(lambda: visible_manager(app), 15)
-    for url in (MANAGER, DEBUG):
-        for frame in children(app):
-            if page := find_page(frame, url):
-                return page if url == MANAGER else open_tab(app, page, MANAGER)
-    subprocess.run(
-        ["firefox", "--new-window", MANAGER], check=True, stdout=subprocess.DEVNULL
-    )
-    return wait(lambda: visible_manager(app), 10)
-
-
-def setup_extension(app, manager):
-    frame = frame_of(manager)
-    debug = find_page(frame, DEBUG) or open_tab(app, manager, DEBUG)
-    try:
-        load(app, debug)
-    finally:
-        manager = find_page(frame, MANAGER)
-        if not manager or not activate(app, manager):
-            raise RuntimeError("Cannot restore Process Manager")
-    return manager
+        page = wait(lambda: document(app, MANAGER), 15)
+    else:
+        page = find_page(app, MANAGER, "Process Manager") or new_window(app, MANAGER)
+    # AT-SPI can report a minimized Firefox document as showing.
+    if not activate(app, page):
+        raise RuntimeError("Cannot restore Process Manager")
+    return page
 
 
 def installed(page):
@@ -251,7 +305,7 @@ def load(app, page):
     )
     if installed(page):
         return
-    if not activate(app, page) or document(frame_of(page), DEBUG) != page:
+    if not activate(app, page) or document(app, DEBUG) != page:
         raise RuntimeError("Cannot focus setup")
     if picker(app) or not button.do_action(0):
         raise RuntimeError("Cannot open picker")
@@ -304,14 +358,28 @@ def expand_groups(page):
 
 def main():
     app = wait(browser, 12)
-    manager = show_manager(app, "--starting" in sys.argv)
-    page = setup_extension(app, manager)
+    if "--dashboard" in sys.argv:
+        show_dashboard(app, "--reload" in sys.argv)
+        return
+    pid = app.get_process_id()
+    marker = Path("/proc") / str(pid) / "stat"
+    session = f"{pid}-{marker.read_text().split()[21]}"
+
+    cache = Path(os.environ["XDG_RUNTIME_DIR"]) / "linux-insight-firefox"
+    page = show_manager(app, "--starting" in sys.argv)
+    debug = document(app, DEBUG)
+    reconnect = not cache.exists() or cache.read_text() != session
+    if reconnect or (debug and not installed(debug)):
+        setup_extension(app, page)
+        cache.write_text(session)
+        print("reload", flush=True)
+        page = wait(lambda: document(app, MANAGER))
     try:
         expand_groups(page)
     except (TimeoutError, GLib.Error):
         # A changing table must not prevent the API from binding to Firefox.
         pass
-    print(app.get_process_id())
+    print(pid)
 
 
 if __name__ == "__main__":
