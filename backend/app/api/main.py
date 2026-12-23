@@ -41,6 +41,7 @@ def create_app() -> FastAPI:
     actions = Actions()
     browser = firefox_session()
     tab_lookup = asyncio.Lock()
+    tab_clients = asyncio.Semaphore(4)
     lookup = asyncio.Semaphore(4)
     service = MetricsService()
     app = FastAPI(
@@ -95,12 +96,21 @@ def create_app() -> FastAPI:
     @app.post(TABS)
     async def firefox_tabs(request: Request) -> TabSnapshot | None:
         raw = await payload(request)
-        if not raw or not re.fullmatch(rb"[0-9a-f]{32}", raw) or tab_lookup.locked():
+        if not raw or not re.fullmatch(rb"[0-9a-f]{32}", raw) or tab_clients.locked():
             return None
-        async with tab_lookup:
+        async with tab_clients:
             if not await verified(request):
                 return None
-            return await asyncio.to_thread(read_tabs, browser, raw.decode())
+            # Serialize AT-SPI reads, leaving time for the helper before the
+            # extension's three-second deadline. Each client has its own nonce.
+            try:
+                await asyncio.wait_for(tab_lookup.acquire(), timeout=0.85)
+            except TimeoutError:
+                return None
+            try:
+                return await asyncio.to_thread(read_tabs, browser, raw.decode())
+            finally:
+                tab_lookup.release()
 
     @app.post(WINDOWS)
     async def windows(request: Request) -> list[DesktopMatch] | None:

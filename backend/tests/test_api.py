@@ -347,3 +347,45 @@ def test_tab_estimates_require_dashboard_and_nonce(client, monkeypatch):
         monkeypatch.setattr("app.api.main.dashboard_owner", lambda *_: True)
         assert local.post(path, headers=headers, content="invalid").json() is None
         assert local.post(path, headers=headers, content=nonce).json()["rows"] == {}
+
+
+def test_overlapping_tab_requests_keep_their_own_nonce(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    started, second_verified, release = Event(), Event(), Event()
+
+    def verify(*_):
+        if started.is_set():
+            second_verified.set()
+        return True
+
+    def read(_, nonce):
+        if nonce == "a" * 32:
+            started.set()
+            assert release.wait(3)
+            return {"at": 1, "rows": {}}
+        assert release.is_set()
+        return {"at": 2, "rows": {}}
+
+    monkeypatch.setattr("app.api.main.dashboard_owner", verify)
+    monkeypatch.setattr("app.api.main.read_tabs", read)
+    with TestClient(create_app(), base_url=BASE, client=("127.0.0.1", 5000)) as local:
+
+        def request(letter):
+            return local.post(
+                "/api/v1/processes/firefox",
+                headers={**ORIGIN, "Content-Type": "text/plain"},
+                content=letter * 32,
+            ).json()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(request, "a")
+            assert started.wait(2)
+            second = pool.submit(request, "b")
+            try:
+                assert second_verified.wait(2)
+            finally:
+                release.set()
+            assert first.result()["at"] == 1
+            assert second.result()["at"] == 2
