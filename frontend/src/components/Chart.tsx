@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 type Point = { at: string; value: number | null }
 
@@ -28,11 +28,13 @@ function utcTime(at: string) {
   return new Date(at).toISOString().slice(11, 23) + ' UTC'
 }
 
-export function Chart({ points, name, formatTime = utcTime }: {
+export function Chart({ points, name, area = false, formatTime = utcTime }: {
   points: Point[]
   name: string
+  area?: boolean
   formatTime?: (at: string) => string
 }) {
+  const gradient = useId()
   const [active, setActive] = useState<number | null>(null)
   const ceiling = Math.max(25, Math.ceil(Math.max(...points.map((p) => p.value ?? 0)) / 25) * 25)
   const end = points.length - 1
@@ -45,15 +47,18 @@ export function Chart({ points, name, formatTime = utcTime }: {
       ' · ' +
       (selected.value === null ? 'Unavailable' : selected.value.toFixed(1) + '%')
     : ''
-  const paths: string[] = []
-  let path = ''
+  const paths: { line: string; first: number }[] = []
   points.forEach(({ value }, i) => {
-    if (value === null) {
-      if (path) paths.push(path)
-      path = ''
-    } else path += (path ? ' L' : 'M') + x(i) + ' ' + y(value)
+    if (value === null) return
+    const at = x(i)
+    const xy = at + ' ' + y(value)
+    if (points[i - 1]?.value == null) {
+      paths.push({ line: 'M' + xy, first: at })
+    } else {
+      const segment = paths.at(-1)!
+      segment.line += ' L' + xy
+    }
   })
-  if (path) paths.push(path)
   return (
     <div
       className="trend"
@@ -89,14 +94,27 @@ export function Chart({ points, name, formatTime = utcTime }: {
       }}
     >
       <svg aria-hidden viewBox="0 0 100 104" preserveAspectRatio="none">
-        {paths.map((d) => (
+        {area && (
+          <defs>
+            <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
+              <stop stopColor="currentColor" stopOpacity="0.42" />
+              <stop offset="1" stopColor="currentColor" stopOpacity="0.05" />
+            </linearGradient>
+          </defs>
+        )}
+        {area && paths.map(({ line, first }) => (
+          <path key={'fill-' + first} fill={'url(#' + gradient + ')'}
+            d={line + ' V104 H' + first + ' Z'} />
+        ))}
+        {paths.map(({ line, first }) => (
           <path
-            key={d}
-            d={d}
+            key={first}
+            d={line}
             fill="none"
             stroke="currentColor"
             vectorEffect="non-scaling-stroke"
-            strokeWidth="1.8"
+            strokeWidth={area ? 2 : 1.8}
+            strokeLinejoin="round"
           />
         ))}
       </svg>

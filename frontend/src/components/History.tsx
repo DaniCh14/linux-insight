@@ -1,5 +1,6 @@
+import { Activity, ChevronRight, CircleCheck, Clock3, Bell } from 'lucide-react'
 import { useState } from 'react'
-import { labels, type Period } from '../api/history'
+import { labels, type HistoryPage, type Period } from '../api/history'
 import { useHistory } from '../hooks/useHistory'
 import { Chart } from './Chart'
 
@@ -68,10 +69,10 @@ export function History() {
   const [period, setPeriod] = useState<Period>(hour)
   const [custom, setCustom] = useState(false)
   return (
-    <>
-      <section className="card">
+    <div className="history-page">
+      <section className="card history-range">
         <div className="toolbar">
-          <h2>Time range</h2>
+          <h2><Clock3 aria-hidden />Time range</h2>
           <div className="filters" role="group" aria-label="Time range">
             {ranges.map(([label, duration]) => (
               <button key={label} aria-pressed={!custom && period === duration}
@@ -86,7 +87,64 @@ export function History() {
         {custom && <CustomRange period={period} apply={setPeriod} />}
       </section>
       <HistoryView key={JSON.stringify(period)} period={period} />
-    </>
+    </div>
+  )
+}
+
+const ruleTitles = {
+  cpu: 'High CPU usage',
+  ram: 'High RAM usage',
+  swap: 'High swap usage',
+  disk: 'Root disk almost full',
+}
+
+function duration(seconds: number) {
+  return seconds && seconds % 60 === 0 ? seconds / 60 + ' min' : seconds + ' s'
+}
+
+function SessionAlerts({ alerts, rules }: Pick<HistoryPage, 'alerts' | 'rules'>) {
+  const [open, setOpen] = useState(false)
+  const metrics = Object.keys(rules) as (keyof typeof labels)[]
+  return (
+    <section className="card session-alerts">
+      <div className="toolbar">
+        <h2><Activity aria-hidden />Recent alerts · Current session</h2>
+        <span className={alerts.length ? 'alert-count warning' : 'alert-count'} role="status">
+          {alerts.length ? <Bell size={14} aria-hidden /> : <CircleCheck size={14} aria-hidden />}
+          {alerts.length
+            ? alerts.length + (alerts.length === 1 ? ' recent alert' : ' recent alerts')
+            : 'No alerts this session'}
+        </span>
+        <button className="rules-button" aria-expanded={open}
+          onClick={() => setOpen(!open)}>
+          <ChevronRight size={14} aria-hidden />
+          Alert rules ({metrics.length})
+        </button>
+      </div>
+      {open && (
+        <div className="rule-list">
+          {alerts.map((alert, index) => (
+            <div className="pair" key={index} data-metric={alert.metric}>
+              <strong>{labels[alert.metric]} · {alert.value.toFixed(1)}%</strong>
+              <time dateTime={alert.measured_at}>{stamp(alert.measured_at)}</time>
+            </div>
+          ))}
+          {!metrics.length && <p>No alert rules configured.</p>}
+          {metrics.map((metric) => {
+            const rule = rules[metric]!
+            return (
+              <div className="rule-row" data-metric={metric} key={metric}>
+                <div>
+                  <h3>{ruleTitles[metric]}</h3>
+                  <p>Above {rule.threshold}% for {duration(rule.duration)} · Cooldown {duration(rule.cooldown)}</p>
+                </div>
+                <span>Active</span>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -98,31 +156,15 @@ function HistoryView({ period }: { period: Period }) {
     <>
       {failed && <p role="alert">History disconnected. Showing stale results.</p>}
       {!data.configured && <p role="alert">Invalid backend settings. Check the effective rules and retention below.</p>}
-      <section className="card">
-        <h2>Recent alerts · Current session</h2>
-        <div aria-live="polite">
-          {alerts.length === 0 && <p>No alerts this session.</p>}
-          {alerts.map((alert, index) => (
-            <p key={index}>
-              <strong>{labels[alert.metric]} · {alert.value.toFixed(1)}%</strong> · {stamp(alert.measured_at)}
-            </p>
-          ))}
-        </div>
-        <details className="note">
-          <summary>Alert rules ({Object.keys(rules).length})</summary>
-          {Object.entries(rules).map(([key, rule]) => (
-            <p key={key}>{labels[key as keyof typeof labels]} above {rule.threshold}% for {rule.duration} s · Cooldown {rule.cooldown} s</p>
-          ))}
-        </details>
-      </section>
-      <section className="card">
+      <SessionAlerts alerts={alerts} rules={rules} />
+      <section className="card history-usage">
         <h2>Average usage · {data.retention_days} {data.retention_days === 1 ? 'day' : 'days'} retained</h2>
         {!data.available && <p role="alert">History storage unavailable. Records may be incomplete.</p>}
         {rows.length === 0 && data.available && <p>No records in this range yet.</p>}
         {rows.length > 0 && (
           <>
             <p>Recorded from {stamp(rows[0]!.end_ms)} – {stamp(rows.at(-1)!.end_ms)}</p>
-            {rows.slice(1).some(row => row.gap) && <p>Gap in recording</p>}
+            {rows.slice(1).some(row => row.gap) && <p className="gap-badge">Gap in recording</p>}
             <div className="resources">
               {(Object.keys(labels) as (keyof typeof labels)[]).map(key => {
                 const points = rows.flatMap((row, i) => [
@@ -131,9 +173,9 @@ function HistoryView({ period }: { period: Period }) {
                 ])
                 const latest = rows.at(-1)![key]
                 return (
-                  <section key={key}>
+                  <section className="history-plot" data-metric={key} key={key}>
                     <h2>{labels[key]} <span>{latest === null ? 'Unavailable' : latest.toFixed(1) + '%'}</span></h2>
-                    <Chart formatTime={stamp} points={points} name={labels[key] + ' average'} />
+                    <Chart area formatTime={stamp} points={points} name={labels[key] + ' average'} />
                   </section>
                 )
               })}
