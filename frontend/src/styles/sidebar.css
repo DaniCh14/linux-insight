@@ -248,7 +248,7 @@
 .session-time strong {
   font-weight: 550;
 }
-.session-time > div:nth-child(2) {
+.session-time > div:first-child {
   flex: 1;
 }
 .session-time div time {
@@ -263,14 +263,6 @@
   background: var(--base);
   border-color: var(--border);
 }
-.time-ring {
-  width: 24px;
-  height: 24px;
-  background:
-    radial-gradient(circle, var(--aqua) 2px, var(--tile) 3px 9px, transparent 10px),
-    conic-gradient(#00bcb8 68%, var(--border) 68%);
-  border-radius: 50%;
-}
 .day-track {
   width: 100%;
   height: 5px;
@@ -284,17 +276,17 @@
   border-radius: inherit;
 }
 @media (min-width: 801px) {
-  .shell:has(.compact) {
+  .shell:has(> .topbar.sidebar-collapsed) {
     grid-template-columns: 92px minmax(0, 1fr);
   }
-  .compact .brand {
+  .sidebar-collapsed .brand {
     justify-content: center;
     padding: 22px 0;
   }
-  .compact .collapse-rail {
+  .sidebar-collapsed .collapse-rail {
     top: 25px;
   }
-  .compact
+  .sidebar-collapsed
     :is(
       .brand div,
       .quick-jump,
@@ -308,24 +300,24 @@
     ) {
     display: none;
   }
-  .compact nav {
+  .sidebar-collapsed nav {
     padding: 0 8px;
   }
-  .compact .nav-group {
+  .sidebar-collapsed .nav-group {
     margin-bottom: 10px;
     padding: 4px;
   }
-  .compact nav button,
-  .compact footer button {
+  .sidebar-collapsed nav button,
+  .sidebar-collapsed footer button {
     justify-content: center;
     padding: 6px;
   }
-  .compact .rail-tools {
+  .sidebar-collapsed .rail-tools {
     flex-direction: column;
   }
 }
 @media (min-width: 801px) and (max-height: 900px) {
-  .topbar:not(.compact) nav button {
+  .topbar:not(.sidebar-collapsed) nav button {
     padding: 5px 8px;
   }
   .nav-group {
@@ -367,7 +359,7 @@
   .topbar nav small,
   .nav-arrow,
   .session-time,
-  .compact :is(nav, footer, .quick-jump) {
+  .sidebar-collapsed :is(nav, footer, .quick-jump) {
     display: none;
   }
   .topbar nav button {

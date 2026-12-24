@@ -531,3 +531,21 @@ test('shows live sidebar badges and supports quick jump and collapse', () => {
   expect(nav.queryByTitle('CPU usage')).toBeNull()
   expect(nav.queryByTitle('2 recent session alerts')).toBeNull()
 })
+
+test('keeps the Overview sidebar independent of the compact Firefox summary', () => {
+  const { container } = render(<Dashboard />)
+  sockets[0]!.sendSample(snapshot)
+  const summary = document.getElementById('linux-insight-tabs')!
+  const panel = document.createElement('div')
+  panel.className = 'compact'
+  summary.append(panel)
+  const sidebar = container.querySelector('.topbar')!
+  const collapsed = () => sidebar.matches('.shell > .topbar.sidebar-collapsed')
+  fireEvent.click(screen.getByLabelText('Collapse sidebar'))
+  expect(collapsed()).toBe(true)
+  fireEvent.click(screen.getByLabelText('Expand sidebar'))
+  expect(collapsed()).toBe(false)
+  expect(summary.contains(panel)).toBe(true)
+  expect(sidebar.querySelector('.brand > svg')).toBeTruthy()
+  expect(sidebar.querySelector('.brand p svg, .time-ring')).toBeNull()
+})

@@ -72,7 +72,6 @@ function SessionTime({ data }: { data: NonNullable<MetricsState['data']> }) {
       : Math.floor(seconds / 3600) + 'h ' + (Math.floor(seconds / 60) % 60) + 'm uptime'
   return (
     <div className="session-time">
-      <span className="time-ring" aria-hidden />
       <div>
         <strong>{uptime}</strong>
         <BootTime processor={data.processor} compact />
@@ -135,17 +134,12 @@ export function Sidebar({
     return () => window.removeEventListener('keydown', shortcut)
   }, [])
   return (
-    <aside className={'topbar' + (compact ? ' compact' : '')}>
+    <aside className={'topbar' + (compact ? ' sidebar-collapsed' : '')}>
       <div className="brand">
         <Activity size={32} />
         <div>
           Linux Insight
-          {state === 'fresh' && (
-            <p role="status">
-              {liveText}
-              <Activity size={13} aria-hidden />
-            </p>
-          )}
+          {state === 'fresh' && <p role="status">{liveText}</p>}
         </div>
       </div>
       <button
