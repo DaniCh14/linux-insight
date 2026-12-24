@@ -114,7 +114,7 @@ const localTime = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
 })
 
-export function BootTime({ processor }: { processor: Metrics['processor'] }) {
+export function BootTime({ processor, compact }: { processor: Metrics['processor']; compact?: boolean }) {
   const info = processor.value
   if (!info?.booted_at) return null
   const boot = new Date(info.booted_at)
@@ -125,8 +125,8 @@ export function BootTime({ processor }: { processor: Metrics['processor'] }) {
   const source = info.uptime_source === 'timesync' ? 'First clock sync' : 'Linux uptime'
   return (
     <time dateTime={info.booted_at} title={source + ' · ' + boot.toLocaleString()}>
-      Started {date}
-      {localTime.format(boot)} · local
+      Started {compact ? '' : date}
+      {localTime.format(boot)}{!compact && ' · local'}
     </time>
   )
 }

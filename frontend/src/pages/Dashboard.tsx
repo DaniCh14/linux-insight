@@ -1,51 +1,13 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import {
-  Activity,
-  Server,
-  History as HistoryIcon,
-  House,
-  Cpu,
-  Monitor,
-  HardDrive,
-  Zap,
-  Settings,
-  SlidersHorizontal,
-  GripVertical,
-  RefreshCw,
-  Moon,
-  Sun,
-  ArrowUp,
-  ArrowDown,
-} from 'lucide-react'
+import { SlidersHorizontal, GripVertical, ArrowUp, ArrowDown } from 'lucide-react'
 import { ResourceCard, resources, Traffic, type Resource } from '../components/Metrics'
 import { Processes, FirefoxTabs } from '../components/Processes'
-import { BootTime, Hardware, Drives, systemSummary, formatUptime } from '../components/Hardware'
+import { BootTime, Hardware, Drives, systemSummary } from '../components/Hardware'
 import { Services } from '../components/Services'
 import { History } from '../components/History'
+import { Sidebar, type Page } from '../components/Sidebar'
 import { useMetrics } from '../hooks/useMetrics'
 
-const groups = [
-  [
-    'System',
-    [
-      ['Overview', House],
-      ['History & Alerts', HistoryIcon],
-      ['Processes', Activity],
-      ['Services', Server],
-    ],
-  ],
-  [
-    'Hardware',
-    [
-      ['CPU & RAM', Cpu],
-      ['GPU & Graphics', Monitor],
-      ['Storage & Disks', HardDrive],
-      ['Power & Thermals', Zap],
-    ],
-  ],
-  ['Preferences', [['Settings', Settings]]],
-] as const
-type Page = (typeof groups)[number][1][number][0]
 const titles: Partial<Record<Page, string>> = {
   Settings: 'Settings & Preferences',
   'Power & Thermals': 'Power & Thermals · Sensors',
@@ -103,63 +65,23 @@ export function Dashboard() {
   }
   return (
     <div className={'shell ' + (light ? 'light' : 'dark')}>
-      <div className="topbar">
-        <div className="brand">
-          <Activity size={32} />
-          <div>
-            Linux Insight
-            {state === 'fresh' && <p role="status">{status[state]}</p>}
-          </div>
-        </div>
-        <nav aria-label="Dashboard">
-          {groups.map(([group, links]) => (
-            <div key={group}>
-              <small>{group}</small>
-              {links.map(([name, Icon]) => {
-                return (
-                  <button
-                    key={name}
-                    aria-current={page === name ? 'page' : undefined}
-                    onClick={() => {
-                      if (processLink() !== null && name !== 'Processes') {
-                        window.history.replaceState(
-                          null,
-                          '',
-                          window.location.pathname + window.location.search,
-                        )
-                        setInitialSearch(null)
-                      }
-                      document.documentElement.scrollTop = 0
-                      go(name)
-                    }}
-                  >
-                    <Icon size={17} aria-hidden />
-                    {name}
-                  </button>
-                )
-              })}
-            </div>
-          ))}
-        </nav>
-        <footer>
-          {state !== 'offline' && (
-            <button disabled={state === 'loading'} onClick={refresh}>
-              <RefreshCw size={15} aria-hidden />
-              Refresh
-            </button>
-          )}
-          <button className="theme" onClick={() => setLight(!light)}>
-            {light ? <Moon aria-hidden /> : <Sun aria-hidden />}
-            {light ? 'Dark' : 'Light'} theme
-          </button>
-          {data && (
-            <small>
-              Uptime · {formatUptime(data.processor.value?.uptime_seconds ?? null)}
-              <BootTime processor={data.processor} />
-            </small>
-          )}
-        </footer>
-      </div>
+      <Sidebar
+        page={page}
+        data={data}
+        state={state}
+        liveText={status.fresh}
+        refresh={refresh}
+        light={light}
+        toggleTheme={() => setLight(!light)}
+        navigate={(name) => {
+          if (processLink() !== null && name !== 'Processes') {
+            window.history.replaceState(null, '', window.location.pathname + window.location.search)
+            setInitialSearch(null)
+          }
+          document.documentElement.scrollTop = 0
+          go(name)
+        }}
+      />
       <main>
         <header>
           <h1>{titles[page] ?? page}</h1>
