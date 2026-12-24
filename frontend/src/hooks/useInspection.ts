@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { inspect, messages, type Query, type Result } from '../api/services'
 
-export function useInspection(query: Query | null) {
+export function useInspection(query: Query | string | null) {
   const [result, setResult] = useState<Result>()
   const [error, setError] = useState('')
   useEffect(() => {

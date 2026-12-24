@@ -1,7 +1,28 @@
-import { useState } from 'react'
-import { ArrowDown, ArrowUp, RefreshCw, Play, Square, RotateCw } from 'lucide-react'
+import { useState, useRef, useEffect } from 'react'
+import {
+  ArrowDown,
+  ArrowUp,
+  RefreshCw,
+  Play,
+  Square,
+  RotateCw,
+  Bluetooth,
+  Printer,
+  Radio,
+  Network,
+  Wifi,
+  Server,
+  Shield,
+  HardDrive,
+  Clock,
+  ChevronRight,
+  Info,
+  Search,
+  X,
+} from 'lucide-react'
 import { control, messages, type Action, type Unit } from '../api/services'
 import { useInspection } from '../hooks/useInspection'
+import { bytes } from './Metrics'
 import { RelatedEvents } from './RelatedEvents'
 import '../styles/services.css'
 
@@ -15,12 +36,164 @@ type Controls = {
   run: (name: string, action: Action) => void
   disabled: boolean
 }
-function Units({
-  units,
-  search,
-  run,
-  disabled,
-}: Controls & { units: Unit[]; search: string }) {
+function serviceIcon(name: string) {
+  if (/bluetooth/i.test(name)) return Bluetooth
+  if (/cups|print/i.test(name)) return Printer
+  if (/modem/i.test(name)) return Radio
+  if (/wifi|wireless|wait-online|wpa/i.test(name)) return Wifi
+  if (/network|dns|resolved/i.test(name)) return Network
+  if (/auth|security|firewall|polkit/i.test(name)) return Shield
+  if (/disk|mount|storage/i.test(name)) return HardDrive
+  if (/time|cron/i.test(name)) return Clock
+  return Server
+}
+
+function StateBadge({ state }: { state: string }) {
+  return (
+    <span className="unit-state" data-state={state}>
+      {state}
+    </span>
+  )
+}
+
+function Drawer({ unit, close, run, disabled }: Controls & { unit: Unit; close: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const [version, refresh] = useState(0)
+  useEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  return (
+    <dialog
+      className="service-drawer"
+      ref={ref}
+      aria-labelledby="unit-name"
+      onCancel={close}
+      onClick={(event) => {
+        if (
+          event.target === event.currentTarget &&
+          event.clientX < event.currentTarget.getBoundingClientRect().left
+        )
+          close()
+      }}
+    >
+      <div className="drawer-tools">
+        <button
+          aria-label="Refresh details"
+          title="Refresh details"
+          onClick={() => refresh((n) => n + 1)}
+        >
+          <RefreshCw size={16} />
+        </button>
+        <button aria-label="Close details" onClick={close}>
+          <X size={20} />
+        </button>
+      </div>
+      <UnitDetails key={version} unit={unit} run={run} disabled={disabled} />
+    </dialog>
+  )
+}
+
+function serviceUptime(seconds: number) {
+  const minutes = Math.floor(seconds / 60)
+  const hours = Math.floor(minutes / 60)
+  if (hours >= 24) return Math.floor(hours / 24) + 'd ' + (hours % 24) + 'h'
+  if (hours) return hours + 'h ' + (minutes % 60) + 'm'
+  if (minutes) return minutes + 'm ' + (seconds % 60) + 's'
+  return seconds + ' s'
+}
+
+function UnitDetails({ unit, run, disabled }: Controls & { unit: Unit }) {
+  const { result, error } = useInspection(unit.name)
+  const detail = result?.detail
+  const state = detail?.state ?? unit.state
+  const runtime = detail?.uptime_seconds
+  const loading = !result && !error
+  const missing = loading ? '…' : '—'
+  return (
+    <>
+      <div className="drawer-heading">
+        <div>
+          <StateBadge state={state} />
+          <span className="startup">{detail?.startup ?? unit.startup}</span>
+        </div>
+        <h2 id="unit-name">{unit.name}</h2>
+        <p>{unit.description}</p>
+      </div>
+      <div className="drawer-body">
+        <h3>Runtime telemetry</h3>
+        {loading && <p role="status">Loading details…</p>}
+        {error && <p role="alert">{error}</p>}
+        {result?.limited && <p role="alert">Some service details may be missing.</p>}
+        <dl className="runtime">
+          <div>
+            <dt>PID</dt>
+            <dd>{detail?.pid ?? missing}</dd>
+          </div>
+          <div>
+            <dt>Memory</dt>
+            <dd>{detail?.memory_bytes == null ? missing : bytes(detail.memory_bytes)}</dd>
+          </div>
+          <div>
+            <dt>Uptime</dt>
+            <dd>
+              {runtime == null ? missing : serviceUptime(runtime)}
+            </dd>
+          </div>
+        </dl>
+        <h3>Unit controls</h3>
+        {unit.control ? (
+          <>
+            <div className="unit-actions">
+              {actions.map(([action, label, Icon]) => (
+                <button
+                  key={action}
+                  data-action={action}
+                  disabled={
+                    disabled ||
+                    loading ||
+                    (action === 'start' && state === 'active') ||
+                    (action === 'stop' && ['inactive', 'unloaded'].includes(state))
+                  }
+                  onClick={() => run(unit.name, action)}
+                >
+                  <Icon size={16} />
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p>Changes require confirmation. Linux may ask for authentication.</p>
+          </>
+        ) : (
+          <p>Read only</p>
+        )}
+        <h3>Unit file</h3>
+        <dl className="unit-file">
+          <div>
+            <dt>Loaded</dt>
+            <dd>{detail?.fragment ?? missing}</dd>
+          </div>
+          <div>
+            <dt>Preset</dt>
+            <dd>{detail?.preset ?? missing}</dd>
+          </div>
+          <div>
+            <dt>Fragment type</dt>
+            <dd>{detail?.fragment?.endsWith('.service') ? 'systemd service' : missing}</dd>
+          </div>
+          <div>
+            <dt>Service type</dt>
+            <dd>{detail?.service_type ?? missing}</dd>
+          </div>
+        </dl>
+        <RelatedEvents service={unit.name} />
+      </div>
+    </>
+  )
+}
+
+function Units({ units, search, run, disabled }: Controls & { units: Unit[]; search: string }) {
   const [state, setState] = useState('')
   const [selected, select] = useState('')
   const [sort, setSort] = useState<{ field: (typeof columns)[number]; ascending: boolean }>()
@@ -37,40 +210,25 @@ function Units({
     <>
       <div className="unit-counts">
         {['', ...states].map((value) => (
-          <button key={value} aria-pressed={state === value} onClick={() => setState(value)}>
+          <button
+            key={value}
+            data-state={value}
+            aria-pressed={state === value}
+            onClick={() => setState(value)}
+          >
             {value || 'All'}{' '}
             <strong>{value ? units.filter((u) => u.state === value).length : units.length}</strong>
           </button>
         ))}
       </div>
       {unit && (
-        <section className="unit-detail">
-          <h2>{unit.name}</h2>
-          <p>
-            {unit.description} · {unit.state} ({unit.sub}) · {unit.startup}
-          </p>
-          <div className="unit-actions">
-            {unit.control ? (
-              actions.map(([action, label, Icon]) => (
-                <button
-                  key={action}
-                  disabled={
-                    disabled ||
-                    (action === 'start' && unit.state === 'active') ||
-                    (action === 'stop' && ['inactive', 'unloaded'].includes(unit.state))
-                  }
-                  onClick={() => run(unit.name, action)}
-                >
-                  <Icon size={15} />
-                  {label}
-                </button>
-              ))
-            ) : (
-              <span>Read only</span>
-            )}
-          </div>
-          <RelatedEvents key={unit.name} service={unit.name} />
-        </section>
+        <Drawer
+          key={unit.name}
+          unit={unit}
+          close={() => select('')}
+          run={run}
+          disabled={disabled}
+        />
       )}
       {rows.length === 0 ? (
         <p>No matching services.</p>
@@ -99,27 +257,38 @@ function Units({
               </tr>
             </thead>
             <tbody>
-              {rows.map((u) => (
-                <tr key={u.name} data-selected={selected === u.name}>
-                  <td>
-                    <button
-                      aria-pressed={selected === u.name}
-                      onClick={() => select(selected === u.name ? '' : u.name)}
-                    >
-                      {u.name}
-                    </button>
-                  </td>
-                  <td
-                    className={
-                      u.state === 'failed' ? 'danger' : u.state === 'active' ? 'running' : ''
-                    }
+              {rows.map((u) => {
+                const Icon = serviceIcon(u.name)
+                return (
+                  <tr
+                    key={u.name}
+                    data-selected={selected === u.name}
+                    onClick={() => select(u.name)}
                   >
-                    {u.state}
-                  </td>
-                  <td>{u.startup}</td>
-                  <td>{u.description}</td>
-                </tr>
-              ))}
+                    <td>
+                      <button className="unit-name" aria-haspopup="dialog" aria-label={u.name}>
+                        <span className="unit-icon" data-control={u.control}>
+                          <Icon size={16} />
+                        </span>
+                        <span>{u.name}</span>
+                        {u.control && <small>controllable</small>}
+                      </button>
+                    </td>
+                    <td>
+                      <StateBadge state={u.state} />
+                    </td>
+                    <td>
+                      <span className="startup">{u.startup}</span>
+                    </td>
+                    <td>
+                      <div className="unit-description">
+                        {u.description}
+                        <ChevronRight size={16} />
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
@@ -174,20 +343,33 @@ export function Services({ online }: { online: boolean }) {
   }
   return (
     <section className="card service-page">
-      <div className="toolbar">
-        <button disabled={busy} onClick={() => refresh((n) => n + 1)}>
-          <RefreshCw size={15} />
-          Reload services
-        </button>
-        <p>Select a service to view details. Only Bluetooth and CUPS support manual controls.</p>
+      <div className="service-head">
+        <div className="service-hint">
+          <Info size={16} aria-hidden />
+          <p>
+            Select a service to view details. Only <strong>Bluetooth</strong> and{' '}
+            <strong>CUPS</strong> support manual controls.
+          </p>
+          <button
+            aria-label="Reload services"
+            title="Reload services"
+            disabled={busy}
+            onClick={() => refresh((n) => n + 1)}
+          >
+            <RefreshCw size={15} />
+          </button>
+        </div>
+        <label className="service-search">
+          <Search size={16} aria-hidden />
+          <input
+            type="search"
+            aria-label="Search services"
+            placeholder="Search services or descriptions..."
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </label>
       </div>
-      <input
-        type="search"
-        aria-label="Search services"
-        placeholder="Search services or descriptions"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-      />
       {notice && <p role="status">{notice}</p>}
       {!online && (
         <p role="alert">Live connection unavailable. Results may be stale. Controls disabled.</p>

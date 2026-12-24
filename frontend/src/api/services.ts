@@ -17,6 +17,18 @@ const result = z.object({
   status: z.enum(Object.keys(messages) as (keyof typeof messages)[]),
   limited: z.boolean(),
   truncated: z.boolean(),
+  detail: z
+    .object({
+      pid: z.int().positive().nullable(),
+      memory_bytes: z.int().nonnegative().nullable(),
+      uptime_seconds: z.int().nonnegative().nullable(),
+      fragment: z.string().nullable(),
+      preset: z.string().nullable(),
+      service_type: z.string().nullable(),
+      state: z.string(),
+      startup: z.string().nullable(),
+    })
+    .nullish(),
   units: z
     .array(
       z.object({
@@ -56,10 +68,10 @@ async function request(path: string, body: object, signal: AbortSignal) {
   return result.parse(await response.json())
 }
 
-export function inspect(query: Query | null, signal: AbortSignal) {
+export function inspect(query: Query | string | null, signal: AbortSignal) {
   return request(
-    query ? 'logs' : 'services',
-    query ?? {},
+    query && typeof query !== 'string' ? 'logs' : 'services',
+    typeof query === 'string' ? { name: query } : (query ?? {}),
     AbortSignal.any([signal, AbortSignal.timeout(9000)]),
   )
 }
