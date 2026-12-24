@@ -1,6 +1,7 @@
 import os
 import sqlite3
 from contextlib import closing
+from math import ceil
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -56,16 +57,24 @@ class Archive:
                         (lower, upper),
                     )
                 else:
-                    # At most 360 buckets, each a multiple of the recording interval.
-                    width = ((before - start + 3599999) // 3600000) * 10000
+                    # Anchor every range to its first available reading. Keep it
+                    # separate so a wider window cannot move the first point.
+                    db.execute("BEGIN")
+                    first = db.execute(
+                        "SELECT MIN(end_ms) FROM history WHERE end_ms >= ? AND end_ms < ?",
+                        (max(lower + 1, start), upper),
+                    ).fetchone()[0]
+                    if first is None:
+                        return []
+                    width = max(10000, ceil((upper - first - 1) / 359))
                     result = db.execute(
                         """SELECT MAX(end_ms) AS end_ms, MAX(gap) AS gap,
                                   AVG(cpu) AS cpu, AVG(ram) AS ram,
                                   AVG(swap) AS swap, AVG(disk) AS disk
                            FROM history WHERE end_ms >= ? AND end_ms < ?
-                           GROUP BY (end_ms - ?) / ?
+                           GROUP BY (end_ms - ? + ? - 1) / ?
                            ORDER BY MAX(end_ms) DESC LIMIT 360""",
-                        (max(lower + 1, start), upper, start, width),
+                        (first, upper, first, width, width),
                     )
                 return [
                     Aggregate(**{**dict(row), "gap": bool(row["gap"])})

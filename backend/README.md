@@ -52,7 +52,7 @@ The launcher binds to `127.0.0.1:8000` with fixed defaults. GET requests must us
 
 One backend process writes ten-second mean usage percentages to `$XDG_DATA_HOME/linux-insight/history.sqlite3`, defaulting to `~/.local/share/linux-insight/history.sqlite3`. Only the UTC window end in Unix milliseconds, a gap flag and CPU, RAM, swap and root disk percentages are saved. Unavailable readings are omitted from means and empty series are null. Disk usage holds its most recent 30-second reading. Incomplete windows are discarded on shutdown or a collection break. Retention runs at startup and on each write. The default is seven days.
 
-GET `/api/v1/history/range/{start}/{end}` groups records from start inclusive to end exclusive over at most 31 days. The group width rounds up to a multiple of ten seconds. Each group reports the mean of available values per metric, the last window end and any recording gap. Retention still applies.
+GET `/api/v1/history/range/{start}/{end}` groups records from start inclusive to end exclusive over at most 31 days. The first available observation stands alone so all ranges containing it start at the same time. Up to 359 further groups cover the remaining time, with a minimum width of ten seconds. Each group reports the mean of available values per metric, the last window end and any recording gap. Retention still applies.
 
 GET `/api/v1/history/0` returns the latest page. Replace 0 with the response's non-null `older` cursor or a UTC timestamp in milliseconds for records strictly before that instant. Up to four readers run concurrently. A busy or failed store can report `available=false`. Live monitoring and alert evaluation continue independently.
 

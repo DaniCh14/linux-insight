@@ -111,6 +111,7 @@ def test_week_range_buckets_and_boundaries():
             (start - 1, 10),
             (start, 20),
             (start + 10000, 40),
+            (start + 20000, 60),
             (end - 1, 80),
             (end, 90),
         ]:
@@ -120,9 +121,29 @@ def test_week_range_buckets_and_boundaries():
             assert history.archive.write(end, row)
         result = await history.page(end, start)
         assert [(r.end_ms, r.cpu, r.gap, r.ram) for r in result.rows] == [
-            (start + 10000, 30, True, None),
+            (start, 20, False, None),
+            (start + 20000, 50, True, None),
             (end - 1, 80, False, None),
         ]
         assert result.older is None
 
     asyncio.run(check())
+
+
+def test_ranges_share_the_first_available_observation():
+    archive = Archive(7)
+    now = 800_000_000
+    for i in range(10):
+        row = Aggregate(
+            end_ms=now - 100000 + i * 10000,
+            gap=False,
+            cpu=i,
+            ram=None,
+            disk=0,
+            swap=None,
+        )
+        assert archive.write(now, row)
+    pages = [archive.read(now, now, now - hours * 3600000) for hours in (1, 24, 168)]
+    assert pages[0] == pages[1] == pages[2]
+    assert len(pages[0]) == 10
+    assert pages[0][-1].end_ms == now - 100000
