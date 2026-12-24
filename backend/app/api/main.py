@@ -149,9 +149,11 @@ def create_app() -> FastAPI:
                 case "/api/v1/logs":
                     task = systemd.Query.model_validate_json(raw)
                 case _:
-                    if raw != b"{}":
-                        return systemd.Result(status="invalid")
-                    task = None
+                    task = (
+                        None
+                        if raw == b"{}"
+                        else systemd.DetailRequest.model_validate_json(raw)
+                    )
         except ValidationError:
             return systemd.Result(status="invalid")
         return await asyncio.to_thread(systemd.execute, task)

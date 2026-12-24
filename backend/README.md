@@ -170,8 +170,11 @@ Use systemd with systemctl and journalctl under /usr/bin. Run the backend and br
 | Route | Request | Behavior |
 | --- | --- | --- |
 | `/api/v1/services` | `{}` | Merge loaded system services and installed unit files. Return up to 2,000 rows. Unloaded units have no active state in this snapshot |
+| `/api/v1/services` | `{"name":"cups.service"}` | Read a single service snapshot with systemctl show. Return the main PID, unit memory in bytes, active duration in seconds, fragment path, preset, type, state and startup configuration in detail |
 | `/api/v1/logs` | `{"start":1000,"end":2000}` | Unix milliseconds, up to 24 hours. Optional exact service name and priority (0–7). Return at most 200 newest accessible events |
 | `/api/v1/services/control` | Confirmed name, action and boolean confirmed flag | Start, stop or restart bluetooth.service or cups.service after verifying the canonical loaded unit. All other units are protected |
+
+MemoryCurrent covers the unit cgroup. Active duration uses the monotonic clock and excludes suspend time. Missing values and an unset main PID are null. A real zero-byte reading remains zero.
 
 Three reads and one action can run concurrently. Each read command has three seconds and a combined 1 MiB output budget. A warning on a successful command sets `limited`. A row cap sets `truncated`. The journal response contains time, service, priority and a fixed English category inferred from the message. Categories can be imprecise, particularly for localized text. Raw messages, unselected fields and command errors stay out of responses. Service names and descriptions remain visible locally.
 

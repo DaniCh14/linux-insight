@@ -136,3 +136,43 @@ def test_journal(client):
 def test_limits(script, status):
     with pytest.raises(sd.Failure, match=status):
         sd.command(sys.executable, "-c", script, timeout=0.5)
+
+
+def test_service_detail(client, monkeypatch):
+    monkeypatch.setattr(sd.time, "monotonic_ns", lambda: 15_000_000_000)
+    sd.command.side_effect = [
+        (
+            IDENTITY
+            + b"MainPID=42\nMemoryCurrent=0\nActiveEnterTimestampMonotonic=2200000\nActiveState=active\nFragmentPath=/usr/lib/systemd/system/cups.service\nUnitFilePreset=enabled\nType=notify\nEnvironment=private",
+            False,
+        )
+    ]
+    result = post(client, SERVICES, {"name": "cups.service"})
+    assert result["detail"] == {
+        "pid": 42,
+        "memory_bytes": 0,
+        "uptime_seconds": 12,
+        "fragment": "/usr/lib/systemd/system/cups.service",
+        "preset": "enabled",
+        "service_type": "notify",
+        "startup": None,
+        "state": "active",
+    }
+    assert sd.command.call_args.args[-2:] == ("--", "cups.service")
+    assert "private" not in str(result)
+
+
+def test_missing_service_fields(client):
+    for name in ("*.service", "../cups.service", "--help"):
+        assert post(client, SERVICES, {"name": name})["status"] == "invalid"
+    sd.command.side_effect = [
+        (
+            IDENTITY
+            + b"MainPID=0\nActiveState=inactive\nMemoryCurrent=18446744073709551615\nActiveEnterTimestampMonotonic=1",
+            False,
+        ),
+        (b"Id=other.service", False),
+    ]
+    detail = post(client, SERVICES, {"name": "cups.service"})["detail"]
+    assert detail["pid"] is detail["memory_bytes"] is detail["uptime_seconds"] is None
+    assert post(client, SERVICES, {"name": "cups.service"})["status"] == "unavailable"

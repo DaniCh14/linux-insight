@@ -20,6 +20,22 @@ READERS = threading.BoundedSemaphore(3)
 CONTROL = threading.Lock()
 
 
+class DetailRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    name: str = Field(pattern=UNIT, max_length=255)
+
+
+class Detail(BaseModel):
+    pid: int | None
+    memory_bytes: int | None
+    uptime_seconds: int | None
+    fragment: str | None
+    preset: str | None
+    service_type: str | None
+    state: str
+    startup: str | None
+
+
 class Selection(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     name: str = Field(pattern=UNIT, max_length=255)
@@ -70,6 +86,7 @@ class Result(BaseModel):
         "auth_required",
         "too_large",
     ]
+    detail: Detail | None = None
     units: list[Unit] = []
     entries: list[Entry] = []
     limited: bool = False
@@ -271,13 +288,63 @@ def control(selection: Selection) -> Result:
     return Result(status="ok")
 
 
-def execute(request: Selection | Query | None) -> Result:
+def details(request: DetailRequest) -> Result:
+    fields = (
+        "Id,LoadState,MainPID,MemoryCurrent,ActiveEnterTimestampMonotonic,"
+        "ActiveState,FragmentPath,UnitFilePreset,UnitFileState,Type"
+    )
+    raw, warning = command(
+        SYSTEMCTL,
+        "--system",
+        "--no-pager",
+        "show",
+        "--property=" + fields,
+        "--",
+        request.name,
+    )
+    values = dict(
+        line.split("=", 1) for line in raw.decode().splitlines() if "=" in line
+    )
+    if values.get("Id") != request.name or values.get("LoadState") == "not-found":
+        return Result(status="unavailable")
+
+    def number(key: str) -> int | None:
+        text = values.get(key, "")
+        if text.isdecimal() and len(text) <= 16 and int(text) < 2**53:
+            return int(text)
+        return None
+
+    state = values["ActiveState"]
+    entered = number("ActiveEnterTimestampMonotonic")
+    now = time.monotonic_ns() // 1000
+    uptime = None
+    if state in {"active", "reloading"} and entered and entered <= now:
+        uptime = (now - entered) // 1_000_000
+    return Result(
+        status="ok",
+        limited=warning,
+        detail=Detail(
+            pid=number("MainPID") or None,
+            memory_bytes=number("MemoryCurrent"),
+            uptime_seconds=uptime,
+            fragment=values.get("FragmentPath") or None,
+            preset=values.get("UnitFilePreset") or None,
+            service_type=values.get("Type") or None,
+            state=state,
+            startup=values.get("UnitFileState") or None,
+        ),
+    )
+
+
+def execute(request: Selection | Query | DetailRequest | None) -> Result:
     gate = CONTROL if isinstance(request, Selection) else READERS
     if not gate.acquire(blocking=False):
         return Result(status="busy")
     try:
         if isinstance(request, Selection):
             return control(request)
+        if isinstance(request, DetailRequest):
+            return details(request)
         return journal(request) if request else inventory()
     except Failure as exc:
         return Result(status=str(exc))
