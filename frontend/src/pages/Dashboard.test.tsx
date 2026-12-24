@@ -5,6 +5,10 @@ import { append, type History } from '../hooks/useMetrics'
 import { Dashboard } from './Dashboard'
 import { timePositions } from '../components/Chart'
 
+vi.mock('../hooks/useHistory', () => ({
+  useHistory: () => ({ data: { alerts: [{}, {}] }, failed: false }),
+}))
+
 const measured_at = '2026-01-01T10:20:30Z'
 const ok = { measured_at, error: null }
 const absent = { measured_at, error: 'unavailable' as const, value: null }
@@ -502,4 +506,45 @@ test('keeps elapsed time across recording gaps and falls back on clock reversal'
   const times = [0, 1, 10].map((second) => next(second).cpu.measured_at)
   expect(timePositions([times[0]!, times[1]!, '', times[2]!])).toEqual([0, 10, 55, 100])
   expect(timePositions(times.reverse())).toEqual([0, 50, 100])
+})
+
+test('shows the live alert badge and supports quick jump and collapse', () => {
+  render(<Dashboard />)
+  sockets[0]!.sendSample(snapshot)
+  const nav = within(screen.getByRole('navigation'))
+  expect(nav.getByLabelText('CPU & RAM').textContent).toBe('CPU & RAM')
+  expect(nav.getByTitle('2 recent session alerts').textContent).toBe('2')
+  fireEvent.click(screen.getByLabelText('Collapse sidebar'))
+  screen.getByLabelText('Expand sidebar')
+  fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+  screen.getByLabelText('Collapse sidebar')
+  const search = screen.getByLabelText('Quick jump')
+  fireEvent.change(search, { target: { value: 'nothing' } })
+  screen.getByText('No matching pages')
+  fireEvent.keyDown(search, { key: 'Escape' })
+  fireEvent.change(search, { target: { value: 'gpu' } })
+  expect(nav.getAllByRole('button')).toHaveLength(1)
+  fireEvent.keyDown(search, { key: 'Enter' })
+  expect(nav.getByLabelText('GPU & Graphics').getAttribute('aria-current')).toBe('page')
+  expect(nav.getAllByRole('button')).toHaveLength(8)
+  act(() => sockets[0]!.onclose?.())
+  expect(nav.queryByTitle('2 recent session alerts')).toBeNull()
+})
+
+test('keeps the Overview sidebar independent of the compact Firefox summary', () => {
+  const { container } = render(<Dashboard />)
+  sockets[0]!.sendSample(snapshot)
+  const summary = document.getElementById('linux-insight-tabs')!
+  const panel = document.createElement('div')
+  panel.className = 'compact'
+  summary.append(panel)
+  const sidebar = container.querySelector('.topbar')!
+  const collapsed = () => sidebar.matches('.shell > .topbar.sidebar-collapsed')
+  fireEvent.click(screen.getByLabelText('Collapse sidebar'))
+  expect(collapsed()).toBe(true)
+  fireEvent.click(screen.getByLabelText('Expand sidebar'))
+  expect(collapsed()).toBe(false)
+  expect(summary.contains(panel)).toBe(true)
+  expect(sidebar.querySelector('.brand > svg')).toBeTruthy()
+  expect(sidebar.querySelector('.brand p svg, .time-ring')).toBeNull()
 })

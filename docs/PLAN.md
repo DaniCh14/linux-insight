@@ -10,11 +10,12 @@ Work through one approved stage at a time. Use one branch per stage, starting fr
 - **Stage 3 — merged into `main` in PR #5.** The [frontend guide](../frontend/README.md) covers the React dashboard, manual refresh and recovery.
 - **Stage 4 — [interactive demo published](https://github.com/DaniCh14/linux-insight/releases/tag/stage-4-demo).** Shared sampling, live charts and automatic reconnection are implemented. The user stopped the performance run early. See the verification record below.
 - **Stage 5 — merged into `main` in [PR #7](https://github.com/DaniCh14/linux-insight/pull/7).** See [results and limitations](#stage-5-results).
-- **Stage 6 — implemented locally.** See [results and limitations](#stage-6-results).
+- **Stage 6 — merged into `main` in [PR #9](https://github.com/DaniCh14/linux-insight/pull/9).** See [results and limitations](#stage-6-results).
+- **Stage 7 — implemented locally.** See [results and limitations](#stage-7-results).
 
 ## Next steps
 
-Stage 7 covers service and journal inspection. It requires separate approval.
+Stage 8 covers conversational diagnosis and requires separate approval.
 
 ## MVP 1 — Local system monitor
 
@@ -39,8 +40,15 @@ Stage 7 covers service and journal inspection. It requires separate approval.
 | Stage | Deliverable | Acceptance criteria |
 | --- | --- | --- |
 | 6 | SQLite history and alerts | Aggregates survive restart. Retention expires old rows. Threshold duration and cooldown are tested |
-| 7 | Service and journal inspection | Unprivileged queries respect time and size limits. Permission failures and privacy filtering are covered |
+| 7 | Services | Verify bounded inspection and manual Start, Stop and Restart under [R7](PRD.md) |
 | 8 | Conversational diagnosis | Evaluations cover tool selection, missing evidence, injected instructions, budgets and privacy. Verify tool activity in the UI and continued monitoring during provider failure |
+
+### Stage 7 acceptance checks
+
+- **Services.** List and filter services on demand. Show state, startup configuration and description. Open the service panel for runtime measurements, unit file information and related events.
+- **Related events.** Show warnings and errors inline for a selected service or an alert time window. Bound query time, bytes and result count. Distinguish limited permissions, unavailable sources, truncated results and empty results. Filter sensitive fields before display. Keep raw entries out of SQLite.
+- **Controls.** Confirm the exact service and action, warn about disruption and allow cancellation. Enforce local user checks and critical service protection in the backend. Leave authorization to systemd and Polkit. Report denial, timeout, failure or success and refresh state. Keep controls unavailable to AI.
+- **Verification.** Use synthetic service and journal fixtures and simulate all state changes. Cover rejected origins, unconfirmed requests, protected services, authorization failures and unavailable authentication agents. Verify monitoring continues during slow or failed queries.
 
 ## Desktop release
 
@@ -96,3 +104,14 @@ Stage 7 covers service and journal inspection. It requires separate approval.
 - **Alerts.** Duration and cooldown run independently of storage and AI. The collapsed summary in History & Alerts opens via Alert rules to show configured rules and up to 20 recent events in the current backend session. Rules require environment configuration and restart. Disk alerts use fresh 30-second readings.
 - **Verification.** 87 backend and 23 frontend tests passed, including SQLite reopening, expiry, pagination, unavailable storage, duration and cooldown. Ruff, ESLint, TypeScript and the production build passed. Chromium confirmed matching start times across the four live charts and across the history charts, checked the 24 December 2026 local minimum for custom ranges, applied a custom local interval with a temporary backend, fit a 375 px viewport and marked results stale on disconnect. One synthetic cleanup of 60,480 expired rows took 16.7 ms. The 30-minute performance check remains open.
 - **History interface follow-up.** Verified the collapsed summary, rule expansion, four charts, disconnect state and light theme at 375 px in Chromium. Reviewed the dark chart colors and gap shading with synthetic data. Frontend checks passed. Backend code was unchanged.
+
+### Stage 7 results
+
+- The [dashboard](../frontend/README.md#explore-the-dashboard) lists system services on demand and shows warnings and errors inside service and alert details. [Backend limits](../backend/README.md#services-and-logs) cover read budgets, local access and privacy. Search covers service names and descriptions. Event summaries omit raw messages.
+- Start, Stop and Restart are restricted to Bluetooth and CUPS. The desktop may require Polkit authentication. Other services remain read-only. Actions and authorization failures were simulated. No live service change or interactive authentication was tested.
+- All 99 backend and 26 frontend tests passed, including a slow journal read alongside metrics, protected services, cancellation and authorization errors. Ruff, ESLint, TypeScript and the production build passed. Chromium verified service inspection, filtered journal access, light theme, 375 px layout and disconnection using a temporary backend on an alternate loopback port. Other browsers and the outstanding 30-minute performance check were not exercised.
+- **Services follow-up.** Removed the separate Logs tab. All 26 frontend tests, lint, type checks and production build passed. Chromium verified inline service events at 375 px, alert rule expansion and disconnection. Synthetic tests covered the ten-minute alert window. The unchanged backend suite was not rerun.
+- **Service panel.** Added status badges, category icons and a responsive drawer with on-demand runtime and unit file details. All 101 backend and 27 frontend tests passed along with Ruff, ESLint, TypeScript and the production build. Chromium verified real service details, refresh, Escape, close, light mode at 375 px and disconnection. Icons are inferred from names. Missing fields are marked with a dash. No service control was exercised on real system units.
+- **Sidebar follow-up.** Added grouped navigation, quick jump, compact mode, CPU and session alert badges and a desktop time card. The existing logo is unchanged. All 28 frontend tests, ESLint, TypeScript and the production build passed. Chromium verified keyboard navigation, collapse, light mode, disconnect and horizontal fit at 375, 820, 1024 and 1440 px. Backend code was unchanged and backend tests were not repeated.
+- **Overview sidebar fix.** Scoped collapsed width to the sidebar so the compact Firefox Tabs summary cannot shrink it. Removed the uptime ring and trailing live status icon. With a simulated extension panel at 1440 px, Firefox and Chromium restored the sidebar from 82 to 307 px. Both passed narrow layout and simulated WebSocket disconnect checks. All 29 frontend tests, lint, type checks and production build passed. Backend code was unchanged and backend tests were not repeated.
+- **CPU label.** Removed the sidebar percentage. Chromium verified the label online and offline. All 29 frontend tests, lint, type checks and build passed. Backend unchanged.

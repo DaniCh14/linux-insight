@@ -2,6 +2,7 @@ import { Activity, ChevronRight, CircleCheck, Clock3, Bell } from 'lucide-react'
 import { useState } from 'react'
 import { labels, type HistoryPage, type Period } from '../api/history'
 import { useHistory } from '../hooks/useHistory'
+import { RelatedEvents } from './RelatedEvents'
 import { Chart } from './Chart'
 
 const earliest = '2026-12-24T00:00'
@@ -123,10 +124,11 @@ function SessionAlerts({ alerts, rules }: Pick<HistoryPage, 'alerts' | 'rules'>)
       </div>
       {open && (
         <div className="rule-list">
-          {alerts.map((alert, index) => (
-            <div className="pair" key={index} data-metric={alert.metric}>
+          {alerts.map((alert) => (
+            <div className="pair" key={alert.metric + alert.measured_at} data-metric={alert.metric}>
               <strong>{labels[alert.metric]} · {alert.value.toFixed(1)}%</strong>
               <time dateTime={alert.measured_at}>{stamp(alert.measured_at)}</time>
+              <RelatedEvents alertAt={Date.parse(alert.measured_at)} />
             </div>
           ))}
           {!metrics.length && <p>No alert rules configured.</p>}

@@ -29,6 +29,7 @@ from app.schemas.metrics import (
     Network,
     Reading,
 )
+from app.services import systemd
 from app.services.actions import Actions, Selection
 from app.services.firefox import TabSnapshot, firefox_session, read_tabs
 from app.services.local_access import dashboard_owner
@@ -39,6 +40,9 @@ PORT = 8000
 LOCAL_HOSTS = {f"{HOST}:{PORT}", f"localhost:{PORT}"}
 
 
+SERVICES = "/api/v1/services"
+LOGS = "/api/v1/logs"
+CONTROL = "/api/v1/services/control"
 TABS = "/api/v1/processes/firefox"
 WINDOWS = "/api/v1/processes/windows"
 ACTION = "/api/v1/processes/stop"
@@ -67,7 +71,8 @@ def create_app() -> FastAPI:
             and origins[0] in VIEWERS
         )
         private_post = (
-            request.url.path in {ACTION, WINDOWS, TABS} and request.method == "POST"
+            request.url.path in {ACTION, WINDOWS, TABS, SERVICES, LOGS, CONTROL}
+            and request.method == "POST"
         )
         if (
             len(hosts) != 1
@@ -124,6 +129,34 @@ def create_app() -> FastAPI:
         if not 0 < end - start <= 31 * 86400000:
             raise HTTPException(422, "invalid_range")
         return await service.history.page(end, start)
+
+    @app.post(SERVICES)
+    @app.post(LOGS)
+    @app.post(CONTROL)
+    async def services(request: Request) -> systemd.Result:
+        raw = await payload(request)
+        if not raw:
+            return systemd.Result(status="invalid")
+        if lookup.locked():
+            return systemd.Result(status="busy")
+        async with lookup:
+            if not await verified(request):
+                return systemd.Result(status="denied")
+        try:
+            match request.url.path:
+                case "/api/v1/services/control":
+                    task = systemd.Selection.model_validate_json(raw)
+                case "/api/v1/logs":
+                    task = systemd.Query.model_validate_json(raw)
+                case _:
+                    task = (
+                        None
+                        if raw == b"{}"
+                        else systemd.DetailRequest.model_validate_json(raw)
+                    )
+        except ValidationError:
+            return systemd.Result(status="invalid")
+        return await asyncio.to_thread(systemd.execute, task)
 
     @app.post(TABS)
     async def firefox_tabs(request: Request) -> TabSnapshot | None:

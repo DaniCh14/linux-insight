@@ -117,3 +117,28 @@ test('keeps the session summary compact and separates fills across gaps', async 
   fireEvent.click(screen.getByText('Alert rules (3)'))
   expect(screen.getAllByText('Active')).toHaveLength(3)
 })
+
+test('shows nearby warnings inside the alert without leaving history', async () => {
+  const at = Date.parse(page.alerts[0]!.measured_at)
+  const request = vi.fn().mockResolvedValueOnce(Response.json(page)).mockResolvedValueOnce(
+    Response.json({
+      status: 'ok', units: [], limited: true, truncated: true,
+      entries: [
+        { at, service: 'cups.service', priority: 3, summary: 'Operation failed' },
+        { at, service: 'cups.service', priority: 6, summary: 'Started' },
+      ],
+    }),
+  )
+  vi.stubGlobal('fetch', request)
+  render(<History />)
+  fireEvent.click(await screen.findByText('Alert rules (1)'))
+  fireEvent.click(screen.getByText(/Nearby warnings/))
+  await screen.findByText('Operation failed')
+  screen.getByText(/Limited access/)
+  screen.getByText(/latest 200/)
+  expect(screen.queryByText('Started')).toBeNull()
+  expect(JSON.parse(request.mock.calls[1]![1].body)).toEqual({ start: at - 300000, end: at + 300000 })
+  fireEvent.click(screen.getByText(/Nearby warnings/))
+  expect(screen.queryByText('Operation failed')).toBeNull()
+  screen.getByText('RAM · 81.0%')
+})

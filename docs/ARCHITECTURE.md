@@ -58,6 +58,12 @@ Stage 5 keeps refresh preferences in each tab and samples independently of those
 
 The [optional Firefox extension](../firefox-tabs/README.md) renders individual tabs inside a closed shadow root on the local dashboard. A trusted click and browser confirmation initiate an extension-only tab action. The background script checks the sender and revalidates the selected tab. The dashboard supplies live user-owned Firefox content process readings to the extension. Manual links and pasted Firefox site labels bind tabs to a PID and process start time for display only. Matching runs inside the extension. Linked tabs sharing a PID repeat the process totals and carry a shared label. An optional [session bridge](../backend/README.md#firefox-tab-estimates) reads the Firefox tab manager over AT-SPI on demand. Only the extension compares the nonce-bound title hashes to web tabs. Manual links take precedence over browser estimates. No tab removal route exists in the backend.
 
+## Service inspection and controls
+
+Stage 7 uses private dashboard POSTs with the same local origin and socket checks as process control. Worker threads run fixed command argument lists with bounded concurrency, time and output. The inventory and filtered journal are independent of sampling and storage. The dashboard requests fixed journal categories when a service or alert detail is expanded and displays priorities 0–4 inline.
+
+The manual control route checks the confirmation flag, operation, eligible system unit and canonical identity before asking systemd to perform an action as the current user. System authorization stays with Polkit. This trusts the local account and its software. A confirmation flag records the dashboard decision but cannot prove a human clicked. No control route is registered as a diagnostic tool.
+
 ## Local history and alerts
 
 Store aggregates in SQLite under the user's local data directory, outside the checkout. Use a single writer and short transactions. Apply retention to old aggregates. Show gaps when collection stops or storage fails. Evaluate alert duration and cooldown locally, independently of model calls.
