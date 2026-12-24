@@ -2,6 +2,28 @@ import { useState } from 'react'
 
 type Point = { at: string; value: number | null }
 
+// A null snapshot marks a break between two measurements. If the clock
+// moved backwards, preserve arrival order until the break leaves the chart.
+export function timePositions(times: string[]) {
+  const ms = times.map((at) => Date.parse(at))
+  const first = ms[0]
+  const last = ms.at(-1)
+  let previous = -Infinity
+  const ordered = ms.every((time) => {
+    if (!Number.isFinite(time)) return true
+    if (time <= previous) return false
+    previous = time
+    return true
+  })
+  if (!ordered || first === undefined || last === undefined || !(last > first)) {
+    return times.map((_, i) => times.length > 1 ? 100 * i / (times.length - 1) : 50)
+  }
+  return ms.map((time, i) => {
+    const at = Number.isFinite(time) ? time : (ms[i - 1]! + ms[i + 1]!) / 2
+    return 100 * (at - first) / (last - first)
+  })
+}
+
 function utcTime(at: string) {
   return new Date(at).toISOString().slice(11, 23) + ' UTC'
 }
@@ -14,7 +36,8 @@ export function Chart({ points, name, formatTime = utcTime }: {
   const [active, setActive] = useState<number | null>(null)
   const ceiling = Math.max(25, Math.ceil(Math.max(...points.map((p) => p.value ?? 0)) / 25) * 25)
   const end = points.length - 1
-  const x = (i: number) => (end ? (100 * i) / end : 50)
+  const positions = timePositions(points.map((point) => point.at))
+  const x = (i: number) => positions[i]!
   const y = (value: number) => 102 - (value / ceiling) * 100
   const selected = active === null ? undefined : points[active]
   const label = selected
@@ -48,9 +71,9 @@ export function Chart({ points, name, formatTime = utcTime }: {
       }}
       onPointerMove={(e) => {
         const box = e.currentTarget.getBoundingClientRect()
-        setActive(
-          Math.max(0, Math.min(end, Math.round(((e.clientX - box.left) * end) / box.width))),
-        )
+        const target = 100 * (e.clientX - box.left) / box.width
+        setActive(positions.reduce((best, x, i) =>
+          Math.abs(x - target) < Math.abs(positions[best]! - target) ? i : best, 0))
       }}
       onKeyDown={(e) => {
         const positions: Record<string, number> = {

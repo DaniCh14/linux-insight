@@ -5,6 +5,7 @@ import { History } from '../components/History'
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 const row = { end_ms: 10000, cpu: 8, ram: 80, disk: 10, swap: null, gap: true }
@@ -44,24 +45,26 @@ test('reports invalid history without rendering records', async () => {
 })
 
 test('uses local time and rejects reversed ranges', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 11, 24, 15).getTime())
   const request = vi.fn().mockImplementation(() => Promise.resolve(Response.json(page)))
   vi.stubGlobal('fetch', request)
   render(<History />)
   await screen.findByText('RAM · 81.0%')
   fireEvent.click(screen.getByText('Custom range'))
-  fireEvent.change(screen.getByLabelText('From'), { target: { value: '2025-01-01T10:00' } })
-  fireEvent.change(screen.getByLabelText('To'), { target: { value: '2025-01-01T09:00' } })
+  fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-24T10:00' } })
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-12-24T09:00' } })
   fireEvent.click(screen.getByText('Apply range'))
   screen.getByText(/end time after/)
   expect(request).toHaveBeenCalledTimes(1)
-  fireEvent.change(screen.getByLabelText('To'), { target: { value: '2025-01-01T11:00' } })
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-12-24T11:00' } })
   fireEvent.click(screen.getByText('Apply range'))
   await screen.findByText('RAM · 81.0%')
-  const start = new Date(2025, 0, 1, 10).getTime()
+  const start = new Date(2026, 11, 24, 10).getTime()
   expect(request.mock.calls[1]![0]).toContain('/range/' + start + '/' + (start + 3600000))
 })
 
 test('loads the entire selected rolling interval', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 11, 24, 15).getTime())
   const request = vi.fn().mockImplementation(() => Promise.resolve(Response.json(page)))
   vi.stubGlobal('fetch', request)
   render(<History />)
@@ -71,4 +74,22 @@ test('loads the entire selected rolling interval', async () => {
     const [start, end] = request.mock.calls.at(-1)![0].split('/').slice(-2).map(Number)
     expect(end - start).toEqual(hours * 3600000)
   }
+})
+
+test('clamps a week to local monitoring start and blocks earlier dates', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 11, 24, 15).getTime())
+  const request = vi.fn().mockImplementation(() => Promise.resolve(Response.json(page)))
+  vi.stubGlobal('fetch', request)
+  render(<History />)
+  fireEvent.click(screen.getByText('Last 7 days'))
+  await screen.findByText('RAM · 81.0%')
+  fireEvent.click(screen.getByText('Custom range'))
+  const from = screen.getByLabelText('From') as HTMLInputElement
+  expect(from.min).toBe('2026-12-24T00:00')
+  expect(from.value).toBe(from.min)
+  expect(from.validity.valid).toBe(true)
+  fireEvent.change(from, { target: { value: '2026-12-23T23:59' } })
+  expect(from.validity.rangeUnderflow).toBe(true)
+  fireEvent.click(screen.getByText('Apply range'))
+  expect(request).toHaveBeenCalledTimes(2)
 })

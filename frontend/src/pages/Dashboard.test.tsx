@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Metrics } from '../types/metrics'
 import { append, type History } from '../hooks/useMetrics'
 import { Dashboard } from './Dashboard'
+import { timePositions } from '../components/Chart'
 
 const measured_at = '2026-01-01T10:20:30Z'
 const ok = { measured_at, error: null }
@@ -479,4 +480,26 @@ test('distinguishes physical cores from logical CPUs and tolerates missing topol
   })
   expect(stat('Physical cores')).toBe('Unavailable')
   expect(stat('Logical CPUs')).toBe('3')
+})
+
+test('aligns the live charts while preserving the original disk timestamp', () => {
+  render(<Dashboard />)
+  sockets[0]!.sendSample(next(4))
+  sockets[0]!.sendSample(next(5))
+  for (const resource of ['CPU', 'RAM', 'Swap', 'Root disk /']) {
+    fireEvent.click(screen.getByTitle('Inspect ' + resource + ' history'))
+    const chart = screen.getByRole('slider', { name: resource + ' history' })
+    fireEvent.focus(chart)
+    fireEvent.keyDown(chart, { key: 'Home' })
+    expect(chart.getAttribute('aria-valuetext')).toContain('10:20:34.000 UTC')
+    if (resource === 'Root disk /') {
+      expect(chart.parentElement?.querySelector('time')?.dateTime).toBe(measured_at)
+    }
+  }
+})
+
+test('keeps elapsed time across recording gaps and falls back on clock reversal', () => {
+  const times = [0, 1, 10].map((second) => next(second).cpu.measured_at)
+  expect(timePositions([times[0]!, times[1]!, '', times[2]!])).toEqual([0, 10, 55, 100])
+  expect(timePositions(times.reverse())).toEqual([0, 50, 100])
 })

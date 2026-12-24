@@ -3,6 +3,8 @@ import { labels, type Period } from '../api/history'
 import { useHistory } from '../hooks/useHistory'
 import { Chart } from './Chart'
 
+const earliest = '2026-12-24T00:00'
+const firstDay = Date.parse(earliest)
 const hour = 3600000
 const ranges = [
   ['Last hour', hour],
@@ -22,7 +24,7 @@ function localInput(time: number) {
 function CustomRange({ period, apply }: { period: Period; apply: (next: Period) => void }) {
   const [error, setError] = useState('')
   const [end] = useState(() => typeof period === 'number' ? Date.now() : period.end)
-  const start = typeof period === 'number' ? end - period : period.start
+  const start = Math.max(firstDay, typeof period === 'number' ? end - period : period.start)
   return (
     <form className="history-search" onSubmit={event => {
       event.preventDefault()
@@ -34,6 +36,8 @@ function CustomRange({ period, apply }: { period: Period; apply: (next: Period) 
       if (!Number.isFinite(start) || !Number.isFinite(end) ||
           localInput(start) !== from || localInput(end) !== to) {
         setError('Choose valid local times.')
+      } else if (start < firstDay) {
+        setError('Monitoring started on 24 December 2026.')
       } else if (start >= end) {
         setError('Choose an end time after the start.')
       } else if (end > Date.now()) {
@@ -45,12 +49,13 @@ function CustomRange({ period, apply }: { period: Period; apply: (next: Period) 
         apply({ start, end })
       }
     }}>
+      <p className="note">Monitoring started on 24 December 2026.</p>
       <label>From
-        <input required type="datetime-local" name="from" min="1970-01-02T00:00"
+        <input required type="datetime-local" name="from" min={earliest}
           defaultValue={localInput(start)} />
       </label>
       <label>To
-        <input required type="datetime-local" name="to" min="1970-01-02T00:00"
+        <input required type="datetime-local" name="to" min={earliest}
           defaultValue={localInput(end)} />
       </label>
       <button type="submit">Apply range</button>
