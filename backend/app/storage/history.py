@@ -38,18 +38,35 @@ class Archive:
         except (OSError, sqlite3.Error):
             return False
 
-    def read(self, now: int, before: int) -> list[Aggregate] | None:
+    def read(
+        self, now: int, before: int, start: int | None = None
+    ) -> list[Aggregate] | None:
         try:
             with closing(
                 sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True, timeout=0.25)
             ) as db:
                 db.row_factory = sqlite3.Row
-                result = db.execute(
-                    """SELECT end_ms, gap, cpu, ram, swap, disk
-                    FROM history WHERE end_ms > ? AND end_ms < ?
-                    ORDER BY end_ms DESC LIMIT 61""",
-                    (now - self.lifetime, min(before, now + 1)),
-                )
+                lower = now - self.lifetime
+                upper = min(before, now + 1)
+                if start is None:
+                    result = db.execute(
+                        """SELECT end_ms, gap, cpu, ram, swap, disk
+                        FROM history WHERE end_ms > ? AND end_ms < ?
+                        ORDER BY end_ms DESC LIMIT 61""",
+                        (lower, upper),
+                    )
+                else:
+                    # At most 360 buckets, each a multiple of the recording interval.
+                    width = ((before - start + 3599999) // 3600000) * 10000
+                    result = db.execute(
+                        """SELECT MAX(end_ms) AS end_ms, MAX(gap) AS gap,
+                                  AVG(cpu) AS cpu, AVG(ram) AS ram,
+                                  AVG(swap) AS swap, AVG(disk) AS disk
+                           FROM history WHERE end_ms >= ? AND end_ms < ?
+                           GROUP BY (end_ms - ?) / ?
+                           ORDER BY MAX(end_ms) DESC LIMIT 360""",
+                        (max(lower + 1, start), upper, start, width),
+                    )
                 return [
                     Aggregate(**{**dict(row), "gap": bool(row["gap"])})
                     for row in result

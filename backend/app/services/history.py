@@ -119,20 +119,21 @@ class History:
                 self.disk_at = reading.measured_at
             self.alerts.evaluate(key, value, reading.measured_at, tick)
 
-    async def page(self, before: int) -> HistoryPage:
+    async def page(self, before: int, start: int | None = None) -> HistoryPage:
         now = int(datetime.now(UTC).timestamp() * 1000)
         rows = None
         if not self.readers.locked():
             async with self.readers:
                 rows = await asyncio.to_thread(
-                    self.archive.read, now, before or now + 1
+                    self.archive.read, now, before or now + 1, start
                 )
+        limit = 60 if start is None else 360
         return HistoryPage(
             retention_days=self.days,
             configured=self.configured,
             rules=self.alerts.rules,
             alerts=list(self.alerts.events),
             available=self.available and rows is not None,
-            rows=list(reversed((rows or [])[:60])),
-            older=rows[59].end_ms if rows and len(rows) > 60 else None,
+            rows=list(reversed((rows or [])[:limit])),
+            older=rows[limit - 1].end_ms if rows and len(rows) > limit else None,
         )

@@ -99,3 +99,30 @@ def test_page_boundary():
         assert previous.rows == [row] and previous.older is None
 
     asyncio.run(check())
+
+
+def test_week_range_buckets_and_boundaries():
+    async def check():
+        history = History()
+        end = int(datetime.now(UTC).timestamp() * 1000) - 1000
+        start = end - 7 * 86400000
+        history.archive = Archive(8)
+        for t, value in [
+            (start - 1, 10),
+            (start, 20),
+            (start + 10000, 40),
+            (end - 1, 80),
+            (end, 90),
+        ]:
+            row = Aggregate(
+                end_ms=t, gap=t == start + 10000, cpu=value, ram=None, disk=0, swap=None
+            )
+            assert history.archive.write(end, row)
+        result = await history.page(end, start)
+        assert [(r.end_ms, r.cpu, r.gap, r.ram) for r in result.rows] == [
+            (start + 10000, 30, True, None),
+            (end - 1, 80, False, None),
+        ]
+        assert result.older is None
+
+    asyncio.run(check())

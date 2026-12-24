@@ -70,6 +70,7 @@ def test_contract(client):
     }
     assert set(spec["paths"]) == paths | {
         "/api/v1/history/{before}",
+        "/api/v1/history/range/{start}/{end}",
         "/api/v1/processes/stop",
         "/api/v1/processes/windows",
         "/api/v1/processes/firefox",
@@ -402,3 +403,15 @@ def test_history(client, service):
     assert result.headers["access-control-allow-origin"] == ORIGIN["Origin"]
     assert result.json()["rows"] == []
     assert result.json()["available"]
+
+
+def test_history_range(client):
+    url = "/api/v1/history/range/"
+    assert client.get(url + "0/3600000", headers=ORIGIN).json()["rows"] == []
+    assert client.get(url + "1/0").status_code == 422
+    assert client.get(url + "5/5").status_code == 422
+    assert client.get(url + "0/2764800000").status_code == 422
+    assert (
+        client.get(url + "0/10", headers={"Origin": "https://example.org"}).status_code
+        == 403
+    )

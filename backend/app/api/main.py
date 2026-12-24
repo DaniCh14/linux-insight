@@ -3,7 +3,14 @@ import re
 from contextlib import suppress
 
 import uvicorn
-from fastapi import FastAPI, Path, Request, WebSocket, WebSocketDisconnect
+from fastapi import (
+    FastAPI,
+    HTTPException,
+    Path,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.exceptions import ResponseValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
@@ -108,6 +115,15 @@ def create_app() -> FastAPI:
     @app.get("/api/v1/history/{before}")
     async def history(before: int = Path(ge=0, le=9999999999999)) -> HistoryPage:
         return await service.history.page(before)
+
+    @app.get("/api/v1/history/range/{start}/{end}")
+    async def history_range(
+        start: int = Path(ge=0, le=9999999999999),
+        end: int = Path(gt=0, le=9999999999999),
+    ) -> HistoryPage:
+        if not 0 < end - start <= 31 * 86400000:
+            raise HTTPException(422, "invalid_range")
+        return await service.history.page(end, start)
 
     @app.post(TABS)
     async def firefox_tabs(request: Request) -> TabSnapshot | None:
