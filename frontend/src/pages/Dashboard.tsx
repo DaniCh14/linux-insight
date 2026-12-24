@@ -31,7 +31,7 @@ const groups = [
       ['Overview', House],
       ['History & Alerts', HistoryIcon],
       ['Processes', Activity],
-      ['Services & Logs', Server],
+      ['Services', Server],
     ],
   ],
   [
@@ -80,7 +80,6 @@ export function Dashboard() {
     window.addEventListener('hashchange', navigate)
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
-  const [alertAt, setAlertAt] = useState<number>()
   const [light, setLight] = useState(false)
   const [interval, setInterval] = useState(1)
   const [order, reorder] = useState<Resource[]>([...resources])
@@ -131,7 +130,6 @@ export function Dashboard() {
                         setInitialSearch(null)
                       }
                       document.documentElement.scrollTop = 0
-                      setAlertAt(undefined)
                       go(name)
                     }}
                   >
@@ -269,15 +267,9 @@ export function Dashboard() {
             <Drives sample={data.drives} />
           </>
         )}
-        {page === 'History & Alerts' && (
-          <History onLogs={at => {
-            setAlertAt(at)
-            go('Services & Logs')
-            document.documentElement.scrollTop = 0
-          }} />
-        )}
-        {page === 'Services & Logs' && <Services alertAt={alertAt} online={state === 'fresh'} />}
-        {data && page !== 'Services & Logs' && page !== 'History & Alerts' && page !== 'Overview' && page !== 'Settings' && page !== 'Processes' && (
+        {page === 'History & Alerts' && <History />}
+        {page === 'Services' && <Services online={state === 'fresh'} />}
+        {data && page !== 'Services' && page !== 'History & Alerts' && page !== 'Overview' && page !== 'Settings' && page !== 'Processes' && (
           <Hardware
             page={page}
             data={data}

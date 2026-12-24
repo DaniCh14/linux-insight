@@ -40,13 +40,13 @@ Stage 8 covers conversational diagnosis and requires separate approval.
 | Stage | Deliverable | Acceptance criteria |
 | --- | --- | --- |
 | 6 | SQLite history and alerts | Aggregates survive restart. Retention expires old rows. Threshold duration and cooldown are tested |
-| 7 | Services & Logs | Verify bounded inspection and manual Start, Stop and Restart under [R7](PRD.md) |
+| 7 | Services | Verify bounded inspection and manual Start, Stop and Restart under [R7](PRD.md) |
 | 8 | Conversational diagnosis | Evaluations cover tool selection, missing evidence, injected instructions, budgets and privacy. Verify tool activity in the UI and continued monitoring during provider failure |
 
 ### Stage 7 acceptance checks
 
 - **Services.** List and filter services on demand. Show state, startup configuration and description. Open related journal entries from a selected service.
-- **Logs.** Filter by time, severity, service and text. Bound query time, bytes and result count. Distinguish limited permissions, unavailable sources, truncated results and empty results. Filter sensitive fields before display. Keep raw entries out of SQLite.
+- **Related events.** Show warnings and errors inline for a selected service or an alert time window. Bound query time, bytes and result count. Distinguish limited permissions, unavailable sources, truncated results and empty results. Filter sensitive fields before display. Keep raw entries out of SQLite.
 - **Controls.** Confirm the exact service and action, warn about disruption and allow cancellation. Enforce local user checks and critical service protection in the backend. Leave authorization to systemd and Polkit. Report denial, timeout, failure or success and refresh state. Keep controls unavailable to AI.
 - **Verification.** Use synthetic service and journal fixtures and simulate all state changes. Cover rejected origins, unconfirmed requests, protected services, authorization failures and unavailable authentication agents. Verify monitoring continues during slow or failed queries.
 
@@ -107,6 +107,7 @@ Stage 8 covers conversational diagnosis and requires separate approval.
 
 ### Stage 7 results
 
-- The [dashboard](../frontend/README.md#explore-the-dashboard) lists system services on demand and links selected services and recent alerts to the journal. [Backend limits](../backend/README.md#services-and-logs) cover read budgets, local access and privacy. Text search covers service names and fixed summaries. The journal view omits raw messages.
+- The [dashboard](../frontend/README.md#explore-the-dashboard) lists system services on demand and shows warnings and errors inside service and alert details. [Backend limits](../backend/README.md#services-and-logs) cover read budgets, local access and privacy. Search covers service names and descriptions. Event summaries omit raw messages.
 - Start, Stop and Restart are restricted to Bluetooth and CUPS. The desktop may require Polkit authentication. Other services remain read-only. Actions and authorization failures were simulated. No live service change or interactive authentication was tested.
 - All 99 backend and 26 frontend tests passed, including a slow journal read alongside metrics, protected services, cancellation and authorization errors. Ruff, ESLint, TypeScript and the production build passed. Chromium verified service inspection, filtered journal access, light theme, 375 px layout and disconnection using a temporary backend on an alternate loopback port. Other browsers and the outstanding 30-minute performance check were not exercised.
+- **Services follow-up.** Removed the separate Logs tab. All 26 frontend tests, lint, type checks and production build passed. Chromium verified inline service events at 375 px, alert rule expansion and disconnection. Synthetic tests covered the ten-minute alert window. The unchanged backend suite was not rerun.

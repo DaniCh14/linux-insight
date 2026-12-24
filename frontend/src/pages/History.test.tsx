@@ -24,8 +24,7 @@ test('displays alerts, keyboard-accessible gaps and storage failures', async () 
     .mockResolvedValueOnce(Response.json(page))
     .mockResolvedValueOnce(Response.json({ ...page, available: false, rows: [], older: null }))
   vi.stubGlobal('fetch', request)
-  const onLogs = vi.fn()
-  render(<History onLogs={onLogs} />)
+  render(<History />)
   await screen.findByText('Alert rules (1)')
   const toggle = screen.getByRole('button', { name: 'Alert rules (1)' })
   expect(toggle.getAttribute('aria-expanded')).toBe('false')
@@ -33,8 +32,6 @@ test('displays alerts, keyboard-accessible gaps and storage failures', async () 
   expect(screen.queryByText('High RAM usage')).toBeNull()
   fireEvent.click(toggle)
   screen.getByText('RAM · 81.0%')
-  fireEvent.click(screen.getByText('View related logs'))
-  expect(onLogs).toHaveBeenCalledWith(Date.parse(page.alerts[0]!.measured_at))
   screen.getByText('High RAM usage')
   expect(toggle.getAttribute('aria-expanded')).toBe('true')
   fireEvent.click(toggle)
@@ -119,4 +116,29 @@ test('keeps the session summary compact and separates fills across gaps', async 
   expect(charts[2]!.querySelectorAll('path')).toHaveLength(0)
   fireEvent.click(screen.getByText('Alert rules (3)'))
   expect(screen.getAllByText('Active')).toHaveLength(3)
+})
+
+test('shows nearby warnings inside the alert without leaving history', async () => {
+  const at = Date.parse(page.alerts[0]!.measured_at)
+  const request = vi.fn().mockResolvedValueOnce(Response.json(page)).mockResolvedValueOnce(
+    Response.json({
+      status: 'ok', units: [], limited: true, truncated: true,
+      entries: [
+        { at, service: 'cups.service', priority: 3, summary: 'Operation failed' },
+        { at, service: 'cups.service', priority: 6, summary: 'Started' },
+      ],
+    }),
+  )
+  vi.stubGlobal('fetch', request)
+  render(<History />)
+  fireEvent.click(await screen.findByText('Alert rules (1)'))
+  fireEvent.click(screen.getByText(/Nearby warnings/))
+  await screen.findByText('Operation failed')
+  screen.getByText(/Limited access/)
+  screen.getByText(/latest 200/)
+  expect(screen.queryByText('Started')).toBeNull()
+  expect(JSON.parse(request.mock.calls[1]![1].body)).toEqual({ start: at - 300000, end: at + 300000 })
+  fireEvent.click(screen.getByText(/Nearby warnings/))
+  expect(screen.queryByText('Operation failed')).toBeNull()
+  screen.getByText('RAM · 81.0%')
 })

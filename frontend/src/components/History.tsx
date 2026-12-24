@@ -2,6 +2,7 @@ import { Activity, ChevronRight, CircleCheck, Clock3, Bell } from 'lucide-react'
 import { useState } from 'react'
 import { labels, type HistoryPage, type Period } from '../api/history'
 import { useHistory } from '../hooks/useHistory'
+import { RelatedEvents } from './RelatedEvents'
 import { Chart } from './Chart'
 
 const earliest = '2026-12-24T00:00'
@@ -65,9 +66,7 @@ function CustomRange({ period, apply }: { period: Period; apply: (next: Period) 
   )
 }
 
-type LogLink = { onLogs?: (at: number) => void }
-
-export function History({ onLogs }: LogLink) {
+export function History() {
   const [period, setPeriod] = useState<Period>(hour)
   const [custom, setCustom] = useState(false)
   return (
@@ -88,7 +87,7 @@ export function History({ onLogs }: LogLink) {
         <p>Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
         {custom && <CustomRange period={period} apply={setPeriod} />}
       </section>
-      <HistoryView key={JSON.stringify(period)} period={period} onLogs={onLogs} />
+      <HistoryView key={JSON.stringify(period)} period={period} />
     </div>
   )
 }
@@ -104,7 +103,7 @@ function duration(seconds: number) {
   return seconds && seconds % 60 === 0 ? seconds / 60 + ' min' : seconds + ' s'
 }
 
-function SessionAlerts({ alerts, rules, onLogs }: LogLink & Pick<HistoryPage, 'alerts' | 'rules'>) {
+function SessionAlerts({ alerts, rules }: Pick<HistoryPage, 'alerts' | 'rules'>) {
   const [open, setOpen] = useState(false)
   const metrics = Object.keys(rules) as (keyof typeof labels)[]
   return (
@@ -125,11 +124,11 @@ function SessionAlerts({ alerts, rules, onLogs }: LogLink & Pick<HistoryPage, 'a
       </div>
       {open && (
         <div className="rule-list">
-          {alerts.map((alert, index) => (
-            <div className="pair" key={index} data-metric={alert.metric}>
+          {alerts.map((alert) => (
+            <div className="pair" key={alert.metric + alert.measured_at} data-metric={alert.metric}>
               <strong>{labels[alert.metric]} · {alert.value.toFixed(1)}%</strong>
               <time dateTime={alert.measured_at}>{stamp(alert.measured_at)}</time>
-              {onLogs && <button onClick={() => onLogs(Date.parse(alert.measured_at))}>View related logs</button>}
+              <RelatedEvents alertAt={Date.parse(alert.measured_at)} />
             </div>
           ))}
           {!metrics.length && <p>No alert rules configured.</p>}
@@ -151,7 +150,7 @@ function SessionAlerts({ alerts, rules, onLogs }: LogLink & Pick<HistoryPage, 'a
   )
 }
 
-function HistoryView({ period, onLogs }: LogLink & { period: Period }) {
+function HistoryView({ period }: { period: Period }) {
   const { data, failed } = useHistory(period)
   if (!data) return <p role="status">{failed ? 'History disconnected. Retrying…' : 'Loading history…'}</p>
   const { rows, alerts, rules } = data
@@ -159,7 +158,7 @@ function HistoryView({ period, onLogs }: LogLink & { period: Period }) {
     <>
       {failed && <p role="alert">History disconnected. Showing stale results.</p>}
       {!data.configured && <p role="alert">Invalid backend settings. Check the effective rules and retention below.</p>}
-      <SessionAlerts alerts={alerts} rules={rules} onLogs={onLogs} />
+      <SessionAlerts alerts={alerts} rules={rules} />
       <section className="card history-usage">
         <h2>Average usage · {data.retention_days} {data.retention_days === 1 ? 'day' : 'days'} retained</h2>
         {!data.available && <p role="alert">History storage unavailable. Records may be incomplete.</p>}

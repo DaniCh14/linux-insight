@@ -55,29 +55,14 @@ test('disables stale actions and filters by selected unit', async () => {
   render(<Services online={false} />)
   fireEvent.click(await screen.findByText(unit.name))
   expect(screen.getByText('Stop').closest('button')?.disabled).toBe(true)
-  fireEvent.click(screen.getByText('View logs'))
-  await screen.findByText(/No matching events/)
-  expect(JSON.parse(request.mock.calls[1]?.[1].body).service).toBe(unit.name)
-  fireEvent.change(screen.getByLabelText('Priority'), { target: { value: '0' } })
-  fireEvent.click(screen.getByText('Apply filters'))
-  await screen.findByText(/No matching events/)
-  expect(JSON.parse(request.mock.calls[2]?.[1].body).priority).toBe(0)
-})
-
-test('opens the ten minutes around an alert and searches filtered results', async () => {
-  const request = setup().mockResolvedValueOnce(
-    Response.json({
-      ...result,
-      limited: true,
-      truncated: true,
-      entries: [{ at: 500000, service: unit.name, priority: 3, summary: 'Operation failed' }],
-    }),
-  )
-  render(<Services online alertAt={500000} />)
-  await screen.findByText('Operation failed')
-  expect(JSON.parse(request.mock.calls[0]?.[1].body)).toEqual({ start: 200000, end: 800000 })
-  screen.getByText(/Limited access/)
-  screen.getByText(/Result limit/)
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'timeout' } })
-  screen.getByText(/No matching events/)
+  expect(screen.queryByText('Logs')).toBeNull()
+  expect(request).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByText(/Warnings & errors/))
+  await screen.findByText(/No warnings or errors/)
+  const query = JSON.parse(request.mock.calls[1]?.[1].body)
+  expect(query.service).toBe(unit.name)
+  expect(query.end - query.start).toBe(3600000)
+  fireEvent.click(screen.getByText('dbus.service'))
+  expect(screen.queryByText(/No warnings or errors/)).toBeNull()
+  screen.getByText('Read only')
 })

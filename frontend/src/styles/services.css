@@ -1,19 +1,10 @@
 .service-page > input {
   width: 100%;
-  margin: 16px 0;
+  margin-bottom: 16px;
 }
 .service-page .toolbar {
   justify-content: flex-start;
-  align-items: end;
-}
-.service-page label {
-  display: grid;
-  gap: 4px;
-  max-width: 100%;
-  color: var(--muted);
-}
-.service-page :is(input, select) {
-  color: var(--ink);
+  align-items: center;
 }
 .service-page [role='alert'] {
   color: var(--warning);

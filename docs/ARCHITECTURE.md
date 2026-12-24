@@ -60,7 +60,7 @@ The [optional Firefox extension](../firefox-tabs/README.md) renders individual t
 
 ## Service inspection and controls
 
-Stage 7 uses private dashboard POSTs with the same local origin and socket checks as process control. Worker threads run fixed command argument lists with bounded concurrency, time and output. The inventory and filtered journal are independent of sampling and storage. The dashboard receives fixed journal categories and searches those summaries locally.
+Stage 7 uses private dashboard POSTs with the same local origin and socket checks as process control. Worker threads run fixed command argument lists with bounded concurrency, time and output. The inventory and filtered journal are independent of sampling and storage. The dashboard requests fixed journal categories when a service or alert detail is expanded and displays priorities 0–4 inline.
 
 The manual control route checks the confirmation flag, operation, eligible system unit and canonical identity before asking systemd to perform an action as the current user. System authorization stays with Polkit. This trusts the local account and its software. A confirmation flag records the dashboard decision but cannot prove a human clicked. No control route is registered as a diagnostic tool.
 

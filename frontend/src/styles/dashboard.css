@@ -968,3 +968,32 @@ footer time {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.event-details {
+  width: 100%;
+  color: var(--ink);
+  min-width: 0;
+}
+.event-details button {
+  background: var(--hover);
+  border-radius: 6px;
+  max-width: 100%;
+}
+.event-details button[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.related-events {
+  margin-top: 8px;
+  max-height: 240px;
+  overflow: auto;
+}
+.related-events li {
+  display: flex;
+  gap: 5px 12px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.related-events time {
+  color: var(--muted);
+}
