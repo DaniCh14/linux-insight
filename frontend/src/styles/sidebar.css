@@ -184,7 +184,6 @@
   border-color: #ffffff52;
 }
 .nav-alert,
-.nav-cpu,
 .session-time > time {
   display: flex;
   align-items: center;
@@ -212,10 +211,7 @@
 .light .nav-alert {
   color: #8f5700;
 }
-.light .nav-cpu {
-  color: #00637a;
-}
-.topbar [aria-current] :is(.nav-cpu, .nav-alert) {
+.topbar [aria-current] .nav-alert {
   background: #052b38aa;
   color: white;
 }
@@ -293,7 +289,6 @@
       nav small,
       .nav-label,
       .nav-alert,
-      .nav-cpu,
       .nav-arrow,
       .session-time,
       .rail-tools span

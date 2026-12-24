@@ -100,7 +100,6 @@ export function Sidebar({
   const [query, search] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const nav = useRef<HTMLElement>(null)
-  const cpu = data?.cpu.value?.usage_percent
   const match = query.trim().toLowerCase()
   const items = groups
     .map(([group, links]) => ({
@@ -199,11 +198,6 @@ export function Sidebar({
                   </span>
                   <span className="nav-label">{name}</span>
                   {name === 'History & Alerts' && state === 'fresh' && <AlertCount />}
-                  {name === 'CPU & RAM' && state === 'fresh' && cpu != null && (
-                    <span className="nav-cpu" title="CPU usage">
-                      {Math.round(cpu)}%
-                    </span>
-                  )}
                   {page === name && <ChevronRight className="nav-arrow" size={16} aria-hidden />}
                 </button>
               ))}

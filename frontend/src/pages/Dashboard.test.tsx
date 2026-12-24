@@ -508,11 +508,11 @@ test('keeps elapsed time across recording gaps and falls back on clock reversal'
   expect(timePositions(times.reverse())).toEqual([0, 50, 100])
 })
 
-test('shows live sidebar badges and supports quick jump and collapse', () => {
+test('shows the live alert badge and supports quick jump and collapse', () => {
   render(<Dashboard />)
   sockets[0]!.sendSample(snapshot)
   const nav = within(screen.getByRole('navigation'))
-  expect(nav.getByTitle('CPU usage').textContent).toBe('0%')
+  expect(nav.getByLabelText('CPU & RAM').textContent).toBe('CPU & RAM')
   expect(nav.getByTitle('2 recent session alerts').textContent).toBe('2')
   fireEvent.click(screen.getByLabelText('Collapse sidebar'))
   screen.getByLabelText('Expand sidebar')
@@ -528,7 +528,6 @@ test('shows live sidebar badges and supports quick jump and collapse', () => {
   expect(nav.getByLabelText('GPU & Graphics').getAttribute('aria-current')).toBe('page')
   expect(nav.getAllByRole('button')).toHaveLength(8)
   act(() => sockets[0]!.onclose?.())
-  expect(nav.queryByTitle('CPU usage')).toBeNull()
   expect(nav.queryByTitle('2 recent session alerts')).toBeNull()
 })
 
