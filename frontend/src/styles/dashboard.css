@@ -776,3 +776,14 @@ footer time {
   display: block;
   font-size: inherit;
 }
+
+.history-search {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.history-search input {
+  display: block;
+  max-width: 100%;
+}
