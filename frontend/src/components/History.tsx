@@ -65,7 +65,9 @@ function CustomRange({ period, apply }: { period: Period; apply: (next: Period) 
   )
 }
 
-export function History() {
+type LogLink = { onLogs?: (at: number) => void }
+
+export function History({ onLogs }: LogLink) {
   const [period, setPeriod] = useState<Period>(hour)
   const [custom, setCustom] = useState(false)
   return (
@@ -86,7 +88,7 @@ export function History() {
         <p>Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
         {custom && <CustomRange period={period} apply={setPeriod} />}
       </section>
-      <HistoryView key={JSON.stringify(period)} period={period} />
+      <HistoryView key={JSON.stringify(period)} period={period} onLogs={onLogs} />
     </div>
   )
 }
@@ -102,7 +104,7 @@ function duration(seconds: number) {
   return seconds && seconds % 60 === 0 ? seconds / 60 + ' min' : seconds + ' s'
 }
 
-function SessionAlerts({ alerts, rules }: Pick<HistoryPage, 'alerts' | 'rules'>) {
+function SessionAlerts({ alerts, rules, onLogs }: LogLink & Pick<HistoryPage, 'alerts' | 'rules'>) {
   const [open, setOpen] = useState(false)
   const metrics = Object.keys(rules) as (keyof typeof labels)[]
   return (
@@ -127,6 +129,7 @@ function SessionAlerts({ alerts, rules }: Pick<HistoryPage, 'alerts' | 'rules'>)
             <div className="pair" key={index} data-metric={alert.metric}>
               <strong>{labels[alert.metric]} · {alert.value.toFixed(1)}%</strong>
               <time dateTime={alert.measured_at}>{stamp(alert.measured_at)}</time>
+              {onLogs && <button onClick={() => onLogs(Date.parse(alert.measured_at))}>View related logs</button>}
             </div>
           ))}
           {!metrics.length && <p>No alert rules configured.</p>}
@@ -148,7 +151,7 @@ function SessionAlerts({ alerts, rules }: Pick<HistoryPage, 'alerts' | 'rules'>)
   )
 }
 
-function HistoryView({ period }: { period: Period }) {
+function HistoryView({ period, onLogs }: LogLink & { period: Period }) {
   const { data, failed } = useHistory(period)
   if (!data) return <p role="status">{failed ? 'History disconnected. Retrying…' : 'Loading history…'}</p>
   const { rows, alerts, rules } = data
@@ -156,7 +159,7 @@ function HistoryView({ period }: { period: Period }) {
     <>
       {failed && <p role="alert">History disconnected. Showing stale results.</p>}
       {!data.configured && <p role="alert">Invalid backend settings. Check the effective rules and retention below.</p>}
-      <SessionAlerts alerts={alerts} rules={rules} />
+      <SessionAlerts alerts={alerts} rules={rules} onLogs={onLogs} />
       <section className="card history-usage">
         <h2>Average usage · {data.retention_days} {data.retention_days === 1 ? 'day' : 'days'} retained</h2>
         {!data.available && <p role="alert">History storage unavailable. Records may be incomplete.</p>}
