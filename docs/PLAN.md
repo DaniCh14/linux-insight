@@ -11,10 +11,11 @@ Work through one approved stage at a time. Use one branch per stage, starting fr
 - **Stage 4 — [interactive demo published](https://github.com/DaniCh14/linux-insight/releases/tag/stage-4-demo).** Shared sampling, live charts and automatic reconnection are implemented. The user stopped the performance run early. See the verification record below.
 - **Stage 5 — merged into `main` in [PR #7](https://github.com/DaniCh14/linux-insight/pull/7).** See [results and limitations](#stage-5-results).
 - **Stage 6 — merged into `main` in [PR #9](https://github.com/DaniCh14/linux-insight/pull/9).** See [results and limitations](#stage-6-results).
+- **Stage 7 — implemented locally.** See [results and limitations](#stage-7-results).
 
 ## Next steps
 
-Stage 7 includes service and journal inspection and confirmed service controls. See the [acceptance checks](#stage-7-acceptance-checks).
+Stage 8 covers conversational diagnosis and requires separate approval.
 
 ## MVP 1 — Local system monitor
 
@@ -103,3 +104,9 @@ Stage 7 includes service and journal inspection and confirmed service controls. 
 - **Alerts.** Duration and cooldown run independently of storage and AI. The collapsed summary in History & Alerts opens via Alert rules to show configured rules and up to 20 recent events in the current backend session. Rules require environment configuration and restart. Disk alerts use fresh 30-second readings.
 - **Verification.** 87 backend and 23 frontend tests passed, including SQLite reopening, expiry, pagination, unavailable storage, duration and cooldown. Ruff, ESLint, TypeScript and the production build passed. Chromium confirmed matching start times across the four live charts and across the history charts, checked the 24 December 2026 local minimum for custom ranges, applied a custom local interval with a temporary backend, fit a 375 px viewport and marked results stale on disconnect. One synthetic cleanup of 60,480 expired rows took 16.7 ms. The 30-minute performance check remains open.
 - **History interface follow-up.** Verified the collapsed summary, rule expansion, four charts, disconnect state and light theme at 375 px in Chromium. Reviewed the dark chart colors and gap shading with synthetic data. Frontend checks passed. Backend code was unchanged.
+
+### Stage 7 results
+
+- The [dashboard](../frontend/README.md#explore-the-dashboard) lists system services on demand and links selected services and recent alerts to the journal. [Backend limits](../backend/README.md#services-and-logs) cover read budgets, local access and privacy. Text search covers service names and fixed summaries. The journal view omits raw messages.
+- Start, Stop and Restart are restricted to Bluetooth and CUPS. The desktop may require Polkit authentication. Other services remain read-only. Actions and authorization failures were simulated. No live service change or interactive authentication was tested.
+- All 99 backend and 26 frontend tests passed, including a slow journal read alongside metrics, protected services, cancellation and authorization errors. Ruff, ESLint, TypeScript and the production build passed. Chromium verified service inspection, filtered journal access, light theme, 375 px layout and disconnection using a temporary backend on an alternate loopback port. Other browsers and the outstanding 30-minute performance check were not exercised.

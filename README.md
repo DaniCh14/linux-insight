@@ -1,8 +1,8 @@
 # Linux Insight
 
-Linux Insight is a local system monitor for a Linux laptop. It shows live measurements, processes and available sensors in a browser. Local history and alerts work offline. Later releases will add service and log inspection, and optional conversational diagnostics.
+Linux Insight is a local system monitor for a Linux laptop. It shows live measurements, processes and available sensors in a browser. Local history and alerts work offline. The dashboard can inspect systemd services and journal events locally. Optional conversational diagnostics are planned.
 
-**Stage 6 — Local history and alerts.** After environment setup, follow the [backend guide](backend/README.md) to start the API and the [frontend guide](frontend/README.md) to open the React dashboard in a second terminal. Explore live resource charts, storage and network rates, process rankings and hardware across eight sidebar views. Open **History & Alerts** to review ten-second averages and recent alerts. See [retention and alert settings](backend/README.md#local-history-and-alerts). Confirm process actions directly in the dashboard. The API checks local ownership automatically. See the [development plan](docs/PLAN.md) for verification results and later stages.
+**Stage 7 — Services & Logs.** After environment setup, follow the [backend guide](backend/README.md) to start the API and the [frontend guide](frontend/README.md) to open the React dashboard in a second terminal. Explore live resource charts, storage and network rates, process rankings and hardware across nine sidebar views. Open **Services & Logs** to inspect services and filtered events or [control Bluetooth and CUPS](backend/README.md#services-and-logs). Open **History & Alerts** to review ten-second averages and recent alerts. See [retention and alert settings](backend/README.md#local-history-and-alerts). Confirm process actions directly in the dashboard. The API checks local ownership automatically. See the [development plan](docs/PLAN.md) for verification results and later stages.
 
 ## Open from the desktop
 
