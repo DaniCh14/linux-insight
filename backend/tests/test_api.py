@@ -71,6 +71,9 @@ def test_contract(client):
     assert set(spec["paths"]) == paths | {
         "/api/v1/history/{before}",
         "/api/v1/history/range/{start}/{end}",
+        "/api/v1/services",
+        "/api/v1/services/control",
+        "/api/v1/logs",
         "/api/v1/processes/stop",
         "/api/v1/processes/windows",
         "/api/v1/processes/firefox",
@@ -415,3 +418,35 @@ def test_history_range(client):
         client.get(url + "0/10", headers={"Origin": "https://example.org"}).status_code
         == 403
     )
+
+
+def test_slow_journal_does_not_block_metrics(client, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from app.services import systemd
+
+    started, release = Event(), Event()
+
+    def slow(*args):
+        started.set()
+        release.wait(timeout=5)
+        raise systemd.Failure("timeout")
+
+    monkeypatch.setattr(systemd, "command", slow)
+    monkeypatch.setattr("app.api.main.dashboard_owner", lambda *_: True)
+    monkeypatch.setattr("app.api.main.HOST", "testclient")
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(
+            client.post,
+            "/api/v1/logs",
+            headers=ORIGIN | {"Content-Type": "text/plain"},
+            content='{"start":1000,"end":2000}',
+        )
+        try:
+            assert started.wait(timeout=2)
+            assert client.get(METRICS).status_code == 200
+            assert not pending.done()
+        finally:
+            release.set()
+        assert pending.result().json()["status"] == "timeout"

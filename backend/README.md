@@ -36,7 +36,7 @@ Open `http://127.0.0.1:8000/api/v1/health` in a browser. Use these GET paths on 
 | `/api/v1/history/0` | Latest 60 aggregates in chronological order, recording status, active rules and recent alerts |
 | `/openapi.json` | Machine-readable schema available offline |
 
-Each source retains its UTC timestamp. Source failures return HTTP 200 with a null value and a source error. Other samples remain usable. The server takes an initial sample at startup, then updates CPU, RAM, swap and network every second. Disk updates every 30 seconds and retains its own timestamp between reads. Every HTTP route reads the latest validated snapshot. Requests never advance the rate baselines. Restarting clears them.
+Each source retains its UTC timestamp. Source failures return HTTP 200 with a null value and a source error. Other samples remain usable. The server takes an initial sample at startup, then updates CPU, RAM, swap and network every second. Disk updates every 30 seconds and retains its own timestamp between reads. Every metrics GET route reads the latest validated snapshot. Requests never advance the rate baselines. Restarting clears them.
 
 ### Live stream
 
@@ -162,3 +162,19 @@ Run the browser, Vite and backend under the same ordinary Linux account. Confirm
 This trusts the local account. Software running as that user can also send signals directly. The dashboard disallows framing. Before sending a signal through a Linux pidfd, the backend validates the latest selection, live process name, start ticks and user IDs. PID 1 and the API process are protected.
 
 End task sends SIGTERM and waits up to 250 ms. Only a pending request enables a separately confirmed SIGKILL for that instance for 60 seconds. No automatic retries or privileged fallback are available. Exercise the synthetic controls with `uv run --offline --locked pytest -q tests/test_details.py`.
+
+## Services and logs
+
+Use systemd with systemctl and journalctl under /usr/bin. Run the backend and browser as the same ordinary desktop user. The three POST routes use the [manual process control](#manual-process-control) origin, socket ownership and 1024-byte plain-text JSON checks. Private filters stay out of URLs. The server disables response caching. No service data enters the sampler or history database.
+
+| Route | Request | Behavior |
+| --- | --- | --- |
+| `/api/v1/services` | `{}` | Merge loaded system services and installed unit files. Return up to 2,000 rows. Unloaded units have no active state in this snapshot |
+| `/api/v1/logs` | `{"start":1000,"end":2000}` | Unix milliseconds, up to 24 hours. Optional exact service name and priority (0–7). Return at most 200 newest accessible events |
+| `/api/v1/services/control` | Confirmed name, action and boolean confirmed flag | Start, stop or restart bluetooth.service or cups.service after verifying the canonical loaded unit. All other units are protected |
+
+Three reads and one action can run concurrently. Each read command has three seconds and a combined 1 MiB output budget. A warning on a successful command sets `limited`. A row cap sets `truncated`. The journal response contains time, service, priority and a fixed English category inferred from the message. Categories can be imprecise, particularly for localized text. Raw messages, unselected fields and command errors stay out of responses. Service names and descriptions remain visible locally.
+
+The application runs without sudo. systemd applies the host Polkit policy and can request authentication through the desktop agent. The browser never handles credentials. If authorization is unavailable, check the desktop session and agent. A 60-second command timeout can leave a submitted job running. Reload state before deciding whether to retry. Stopping a socket-activated service may be temporary. Startup configuration stays unchanged.
+
+Run `uv run --offline --locked pytest -q tests/test_systemd.py tests/test_api.py` from this directory. The tests simulate service operations and permission failures.
