@@ -16,7 +16,7 @@ The initial target is one Linux Mint laptop and one local user. The interface de
 | R4 | Follow changes in real time | Live charts resume after reconnection, with gaps visible and memory bounded |
 | R5 | Review recent performance | Local aggregates survive restart and expire after a configurable period, initially seven days |
 | R6 | Notice sustained abnormal values | Configurable thresholds, duration and cooldown produce reproducible local alerts |
-| R7 | Investigate services and logs | Bounded, read-only queries show accessible events and report permission limits |
+| R7 | Investigate services and logs and control eligible services | Bounded reads report access limits. Start, Stop and Restart require confirmation and system authorization |
 | R8 | Ask a diagnostic question | The answer identifies measured evidence, hypotheses, gaps and next checks. The UI lists actual tool calls and outcomes |
 | R9 | Use the monitor independently of AI | Monitoring, history and alerts work offline, without credentials and during API failures |
 
@@ -43,10 +43,16 @@ The initial target is one Linux Mint laptop and one local user. The interface de
 - Let each viewer choose the dashboard update interval independently. Retain the one-second default for core metrics, preserve source timestamps and keep one backend sampler across viewers.
 - Show the applications using the most CPU and RAM. Keep individual process identities available for the confirmed actions in R2.
 
+## Service controls (R7, stage 7)
+
+- Keep inspection read-only and available without administrator authentication. Allow the local dashboard user to request Start, Stop or Restart for eligible services only. Never change startup configuration.
+- Show the service, action and possible disruption before confirmation. Reject critical services in the backend. Keep service controls outside diagnostic tools and automation.
+- Run the application as the current user. Let systemd enforce host policy through Polkit and the desktop authentication agent. Never collect passwords or retry with elevated privileges.
+
 ## Operating limits
 
 - Run as the current user. Collection lasts while the manually started backend is running. Closing a tab only ends that subscription.
-- Keep the dashboard and system API on loopback. Monitor a single machine. Remote control, privileged operations and automatic remediation are outside the initial scope.
+- Keep the dashboard and system API on loopback. Monitor a single machine. Only the confirmed R7 service actions may request system authorization. Remote control and automatic remediation remain out of scope.
 - Persist aggregate metrics locally. Keep raw logs, command lines and conversations out of the performance database.
 - Require explicit AI activation and a user question before external requests. Minimize outgoing data and exclude secrets and sensitive identifiers.
 - Treat missing hardware, unsupported counters and permission failures as normal operating conditions.

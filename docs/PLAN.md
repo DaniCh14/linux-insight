@@ -10,11 +10,11 @@ Work through one approved stage at a time. Use one branch per stage, starting fr
 - **Stage 3 — merged into `main` in PR #5.** The [frontend guide](../frontend/README.md) covers the React dashboard, manual refresh and recovery.
 - **Stage 4 — [interactive demo published](https://github.com/DaniCh14/linux-insight/releases/tag/stage-4-demo).** Shared sampling, live charts and automatic reconnection are implemented. The user stopped the performance run early. See the verification record below.
 - **Stage 5 — merged into `main` in [PR #7](https://github.com/DaniCh14/linux-insight/pull/7).** See [results and limitations](#stage-5-results).
-- **Stage 6 — implemented locally.** See [results and limitations](#stage-6-results).
+- **Stage 6 — merged into `main` in [PR #9](https://github.com/DaniCh14/linux-insight/pull/9).** See [results and limitations](#stage-6-results).
 
 ## Next steps
 
-Stage 7 covers service and journal inspection. It requires separate approval.
+Stage 7 includes service and journal inspection and confirmed service controls. See the [acceptance checks](#stage-7-acceptance-checks).
 
 ## MVP 1 — Local system monitor
 
@@ -39,8 +39,15 @@ Stage 7 covers service and journal inspection. It requires separate approval.
 | Stage | Deliverable | Acceptance criteria |
 | --- | --- | --- |
 | 6 | SQLite history and alerts | Aggregates survive restart. Retention expires old rows. Threshold duration and cooldown are tested |
-| 7 | Service and journal inspection | Unprivileged queries respect time and size limits. Permission failures and privacy filtering are covered |
+| 7 | Services & Logs | Verify bounded inspection and manual Start, Stop and Restart under [R7](PRD.md) |
 | 8 | Conversational diagnosis | Evaluations cover tool selection, missing evidence, injected instructions, budgets and privacy. Verify tool activity in the UI and continued monitoring during provider failure |
+
+### Stage 7 acceptance checks
+
+- **Services.** List and filter services on demand. Show state, startup configuration and description. Open related journal entries from a selected service.
+- **Logs.** Filter by time, severity, service and text. Bound query time, bytes and result count. Distinguish limited permissions, unavailable sources, truncated results and empty results. Filter sensitive fields before display. Keep raw entries out of SQLite.
+- **Controls.** Confirm the exact service and action, warn about disruption and allow cancellation. Enforce local user checks and critical service protection in the backend. Leave authorization to systemd and Polkit. Report denial, timeout, failure or success and refresh state. Keep controls unavailable to AI.
+- **Verification.** Use synthetic service and journal fixtures and simulate all state changes. Cover rejected origins, unconfirmed requests, protected services, authorization failures and unavailable authentication agents. Verify monitoring continues during slow or failed queries.
 
 ## Desktop release
 
