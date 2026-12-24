@@ -3,7 +3,7 @@ import re
 from contextlib import suppress
 
 import uvicorn
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Path, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import ResponseValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from app.collectors.applications import matching_windows
 from app.collectors.media import matching_media
 from app.schemas.details import DesktopMatch
+from app.schemas.history import HistoryPage
 from app.schemas.metrics import (
     Cpu,
     Disk,
@@ -52,6 +53,12 @@ def create_app() -> FastAPI:
     async def local_only(request: Request, call_next):
         hosts = request.headers.getlist("host")
         origins = request.headers.getlist("origin")
+        history_view = (
+            request.method == "GET"
+            and request.url.path.startswith("/api/v1/history/")
+            and len(origins) == 1
+            and origins[0] in VIEWERS
+        )
         private_post = (
             request.url.path in {ACTION, WINDOWS, TABS} and request.method == "POST"
         )
@@ -59,13 +66,18 @@ def create_app() -> FastAPI:
             len(hosts) != 1
             or hosts[0] not in LOCAL_HOSTS
             or (private_post and (len(origins) != 1 or origins[0] not in VIEWERS))
-            or (not private_post and origins and origins != [f"http://{hosts[0]}"])
+            or (
+                not private_post
+                and not history_view
+                and origins
+                and origins != [f"http://{hosts[0]}"]
+            )
         ):
             return JSONResponse({"detail": "forbidden"}, status_code=403)
         if request.url.query:
             return JSONResponse({"detail": "unexpected_query"}, status_code=400)
         response = await call_next(request)
-        if private_post:
+        if private_post or history_view:
             response.headers["Access-Control-Allow-Origin"] = origins[0]
         response.headers["Cache-Control"] = "no-store"
         return response
@@ -92,6 +104,10 @@ def create_app() -> FastAPI:
                 return None
             raw.extend(chunk)
         return raw
+
+    @app.get("/api/v1/history/{before}")
+    async def history(before: int = Path(ge=0, le=9999999999999)) -> HistoryPage:
+        return await service.history.page(before)
 
     @app.post(TABS)
     async def firefox_tabs(request: Request) -> TabSnapshot | None:

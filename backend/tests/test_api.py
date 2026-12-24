@@ -69,6 +69,7 @@ def test_contract(client):
         f"{METRICS}/{name}" for name in ("cpu", "memory", "network", "disk")
     }
     assert set(spec["paths"]) == paths | {
+        "/api/v1/history/{before}",
         "/api/v1/processes/stop",
         "/api/v1/processes/windows",
         "/api/v1/processes/firefox",
@@ -389,3 +390,15 @@ def test_overlapping_tab_requests_keep_their_own_nonce(monkeypatch):
                 release.set()
             assert first.result()["at"] == 1
             assert second.result()["at"] == 2
+
+
+def test_history(client, service):
+    url = "/api/v1/history/9999999999999"
+    assert client.get(url, headers={"Origin": "https://example.org"}).status_code == 403
+    assert client.get(url + "?all=true").status_code == 400
+    assert client.get("/api/v1/history/no").status_code == 422
+    client.portal.call(asyncio.wait, [service.history.pending])
+    result = client.get(url, headers=ORIGIN)
+    assert result.headers["access-control-allow-origin"] == ORIGIN["Origin"]
+    assert result.json()["rows"] == []
+    assert result.json()["available"]

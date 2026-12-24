@@ -32,6 +32,7 @@ Open `http://127.0.0.1:8000/api/v1/health` in a browser. Use these GET paths on 
 | `/api/v1/metrics/memory` | Independent `ram` and `swap` samples in bytes |
 | `/api/v1/metrics/disk` | Root filesystem sample in bytes |
 | `/api/v1/metrics/network` | Interface map under `value.interfaces` with byte counters and rates in bytes per second |
+| `/api/v1/history/0` | Latest 60 aggregates in chronological order, recording status, active rules and recent alerts |
 | `/openapi.json` | Machine-readable schema available offline |
 
 Each source retains its UTC timestamp. Source failures return HTTP 200 with a null value and a source error. Other samples remain usable. The server takes an initial sample at startup, then updates CPU, RAM, swap and network every second. Disk updates every 30 seconds and retains its own timestamp between reads. Every HTTP route reads the latest validated snapshot. Requests never advance the rate baselines. Restarting clears them.
@@ -44,7 +45,25 @@ A failed, invalid or timed-out collector produces a source error. Each scheduled
 
 ### HTTP access
 
-The launcher binds to `127.0.0.1:8000` with fixed defaults. GET requests must use that host or `localhost:8000` and any Origin must match the HTTP host exactly. Invalid hosts or origins return 403. Query parameters return 400. Unexpected HTTP handler errors return 500 with `internal_error`. Local processes can read the API without credentials.
+The launcher binds to `127.0.0.1:8000` with fixed defaults. GET requests must use that host or `localhost:8000` and any Origin must match the HTTP host exactly. History GETs also accept the two dashboard origins listed above. Invalid hosts or origins return 403. Query parameters return 400. Unexpected HTTP handler errors return 500 with `internal_error`. Local processes can read the API without credentials.
+
+## Local history and alerts
+
+One backend process writes ten-second mean usage percentages to `$XDG_DATA_HOME/linux-insight/history.sqlite3`, defaulting to `~/.local/share/linux-insight/history.sqlite3`. Only the UTC window end in Unix milliseconds, a gap flag and CPU, RAM, swap and root disk percentages are saved. Unavailable readings are omitted from means and empty series are null. Disk usage holds its most recent 30-second reading. Incomplete windows are discarded on shutdown or a collection break. Retention runs at startup and on each write. The default is seven days.
+
+GET `/api/v1/history/0` returns the latest page. Replace 0 with the response's non-null `older` cursor or a UTC timestamp in milliseconds for records strictly before that instant. Up to four readers run concurrently. A busy or failed store can report `available=false`. Live monitoring and alert evaluation continue independently.
+
+Rules trigger on continuous usage strictly above the threshold. CPU defaults to 90% for 30 seconds, RAM to 85% for 60 seconds and root disk to 95% for 60 seconds. Each rule can repeat after 300 seconds. A missing or normal reading resets the duration but preserves the cooldown. Disk alerts evaluate only on fresh filesystem reads. The last 20 events and timers live in memory until backend restart.
+
+Export settings before starting the API. This example replaces all rules with one swap rule. The backend does not load .env files.
+
+```bash
+export LINUX_INSIGHT_RETENTION_DAYS=14
+export LINUX_INSIGHT_ALERT_RULES='{"swap":{"threshold":80,"duration":30,"cooldown":120}}'
+uv run --offline --locked python -m app.api.main
+```
+
+Retention accepts 1–365 days. The JSON object accepts cpu, ram, swap and disk keys. Use 0–100 percent, 0–86400 seconds for duration and 1–86400 seconds for cooldown. An empty object disables alerts. Invalid settings fall back to their respective defaults and the dashboard displays a warning. Run `uv run --offline --locked pytest -q tests/test_history.py tests/test_api.py` for storage and API checks.
 
 ## Read a live sample
 

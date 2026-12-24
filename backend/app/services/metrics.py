@@ -29,6 +29,7 @@ from app.schemas.details import (
     Sensor,
 )
 from app.schemas.metrics import Capacity, Cpu, Disk, Failure, Metrics, Network, Reading
+from app.services.history import History
 
 
 class Source:
@@ -86,6 +87,7 @@ class MetricsService:
         self.latest: Metrics
         self.changed = asyncio.Event()
         self.clients = 0
+        self.history = History()
 
     async def sample(self, *, refresh_disk: bool):
         now = asyncio.get_running_loop().time()
@@ -118,6 +120,9 @@ class MetricsService:
         memory = {"ram": results.pop("ram"), "swap": results.pop("swap")}
         self.latest = Metrics(
             vulkan_heap_bytes=self.heap, memory=memory, **results, **retained
+        )
+        self.history.observe(
+            self.latest, now, int(datetime.now(UTC).timestamp() * 1000)
         )
         self.changed.set()
         self.changed = asyncio.Event()
@@ -153,3 +158,5 @@ class MetricsService:
             task.cancel()
             inventory.cancel()
             await asyncio.gather(task, inventory, return_exceptions=True)
+            if self.history.pending:
+                await asyncio.wait([self.history.pending], timeout=1)

@@ -7,6 +7,9 @@ from app.collectors import applications, hardware, media, uptime, vulkan
 
 @pytest.fixture(autouse=True)
 def synthetic(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    monkeypatch.delenv("LINUX_INSIGHT_ALERT_RULES", raising=False)
+    monkeypatch.delenv("LINUX_INSIGHT_RETENTION_DAYS", raising=False)
     monkeypatch.setattr(
         vulkan,
         "run",
