@@ -778,6 +778,7 @@ footer time {
 }
 
 .history-search {
+  margin-top: 12px;
   display: flex;
   align-items: end;
   flex-wrap: wrap;

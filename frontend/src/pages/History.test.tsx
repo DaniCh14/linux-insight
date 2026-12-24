@@ -18,7 +18,7 @@ const page = {
   alerts: [{ metric: 'ram', value: 81, measured_at: '2026-01-01T10:00:00Z' }],
 }
 
-test('displays alerts, keyboard-accessible gaps and older records', async () => {
+test('displays alerts, keyboard-accessible gaps and storage failures', async () => {
   const request = vi.fn()
     .mockResolvedValueOnce(Response.json(page))
     .mockResolvedValueOnce(Response.json({ ...page, available: false, rows: [], older: null }))
@@ -30,9 +30,9 @@ test('displays alerts, keyboard-accessible gaps and older records', async () => 
   fireEvent.focus(chart)
   fireEvent.keyDown(chart, { key: 'ArrowLeft' })
   expect(chart.getAttribute('aria-valuetext')).toContain('Gap')
-  fireEvent.click(screen.getByText('Older'))
+  fireEvent.click(screen.getByText('Last 24 hours'))
   await screen.findByText(/History storage unavailable/)
-  expect(request.mock.calls[1]![0]).toMatch(/history\/10000$/)
+  expect(request.mock.calls[1]![0]).toContain('/history/range/')
   screen.getByText('RAM · 81.0%')
 })
 
@@ -43,14 +43,32 @@ test('reports invalid history without rendering records', async () => {
   expect(screen.queryAllByRole('slider')).toHaveLength(0)
 })
 
-test('jumps to a UTC boundary without walking every page', async () => {
+test('uses local time and rejects reversed ranges', async () => {
   const request = vi.fn().mockImplementation(() => Promise.resolve(Response.json(page)))
   vi.stubGlobal('fetch', request)
   render(<History />)
-  fireEvent.change(await screen.findByLabelText('Before (UTC)'), {
-    target: { value: '2025-01-01T00:00' },
-  })
-  fireEvent.click(screen.getByText('Go'))
   await screen.findByText('RAM · 81.0%')
-  expect(request.mock.calls[1]![0]).toMatch(/history\/1735689600000$/)
+  fireEvent.click(screen.getByText('Custom range'))
+  fireEvent.change(screen.getByLabelText('From'), { target: { value: '2025-01-01T10:00' } })
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: '2025-01-01T09:00' } })
+  fireEvent.click(screen.getByText('Apply range'))
+  screen.getByText(/end time after/)
+  expect(request).toHaveBeenCalledTimes(1)
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: '2025-01-01T11:00' } })
+  fireEvent.click(screen.getByText('Apply range'))
+  await screen.findByText('RAM · 81.0%')
+  const start = new Date(2025, 0, 1, 10).getTime()
+  expect(request.mock.calls[1]![0]).toContain('/range/' + start + '/' + (start + 3600000))
+})
+
+test('loads the entire selected rolling interval', async () => {
+  const request = vi.fn().mockImplementation(() => Promise.resolve(Response.json(page)))
+  vi.stubGlobal('fetch', request)
+  render(<History />)
+  for (const [label, hours] of [['Last hour', 1], ['Last 24 hours', 24], ['Last 7 days', 168]] as const) {
+    fireEvent.click(screen.getByText(label))
+    await screen.findByText('RAM · 81.0%')
+    const [start, end] = request.mock.calls.at(-1)![0].split('/').slice(-2).map(Number)
+    expect(end - start).toEqual(hours * 3600000)
+  }
 })

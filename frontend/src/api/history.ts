@@ -13,13 +13,17 @@ const page = z.object({
   alerts: z.array(z.object({ metric, measured_at: z.iso.datetime({ offset: true }), value: z.number() })).max(20),
   rows: z.array(z.object({
     end_ms: z.int(), gap: z.boolean(), cpu: percent, ram: percent, swap: percent, disk: percent,
-  })).max(60),
+  })).max(360),
 })
 
 export type HistoryPage = z.infer<typeof page>
 
-export async function fetchHistory(before: number, signal: AbortSignal) {
-  const response = await fetch('http://127.0.0.1:8000/api/v1/history/' + before, {
+export type Period = number | { start: number; end: number }
+
+export async function fetchHistory(period: Period, signal: AbortSignal) {
+  const end = typeof period === 'number' ? Date.now() : period.end
+  const start = typeof period === 'number' ? end - period : period.start
+  const response = await fetch('http://127.0.0.1:8000/api/v1/history/range/' + start + '/' + end, {
     redirect: 'error',
     signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
   })

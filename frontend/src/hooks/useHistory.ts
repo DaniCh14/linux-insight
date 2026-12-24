@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
-import { fetchHistory, type HistoryPage } from '../api/history'
+import { fetchHistory, type HistoryPage, type Period } from '../api/history'
 
-export function useHistory(before: number) {
+export function useHistory(period: Period) {
   const [data, setData] = useState<HistoryPage>()
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     async function refresh() {
       try {
-        const page = await fetchHistory(before, controller.signal)
+        const page = await fetchHistory(period, controller.signal)
         if (!controller.signal.aborted) {
           setData(page)
           setFailed(false)
@@ -23,6 +23,6 @@ export function useHistory(before: number) {
       controller.abort()
       clearInterval(timer)
     }
-  }, [before])
+  }, [period])
   return { data, failed }
 }

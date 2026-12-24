@@ -2,7 +2,15 @@ import { useState } from 'react'
 
 type Point = { at: string; value: number | null }
 
-export function Chart({ points, name }: { points: Point[]; name: string }) {
+function utcTime(at: string) {
+  return new Date(at).toISOString().slice(11, 23) + ' UTC'
+}
+
+export function Chart({ points, name, formatTime = utcTime }: {
+  points: Point[]
+  name: string
+  formatTime?: (at: string) => string
+}) {
   const [active, setActive] = useState<number | null>(null)
   const ceiling = Math.max(25, Math.ceil(Math.max(...points.map((p) => p.value ?? 0)) / 25) * 25)
   const end = points.length - 1
@@ -10,7 +18,7 @@ export function Chart({ points, name }: { points: Point[]; name: string }) {
   const y = (value: number) => 102 - (value / ceiling) * 100
   const selected = active === null ? undefined : points[active]
   const label = selected
-    ? (selected.at ? new Date(selected.at).toISOString().slice(11, 23) + ' UTC' : 'Gap') +
+    ? (selected.at ? formatTime(selected.at) : 'Gap') +
       ' · ' +
       (selected.value === null ? 'Unavailable' : selected.value.toFixed(1) + '%')
     : ''

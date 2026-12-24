@@ -1,21 +1,94 @@
 import { useState } from 'react'
-import { labels } from '../api/history'
+import { labels, type Period } from '../api/history'
 import { useHistory } from '../hooks/useHistory'
 import { Chart } from './Chart'
 
+const hour = 3600000
+const ranges = [
+  ['Last hour', hour],
+  ['Last 24 hours', 24 * hour],
+  ['Last 7 days', 168 * hour],
+] as const
+
 function stamp(time: number | string) {
-  return new Date(time).toISOString().slice(0, 19).replace('T', ' ') + ' UTC'
+  return new Date(time).toLocaleString(undefined, { hourCycle: 'h23' })
+}
+
+function localInput(time: number) {
+  const date = new Date(time)
+  return new Date(time - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+}
+
+function CustomRange({ period, apply }: { period: Period; apply: (next: Period) => void }) {
+  const [error, setError] = useState('')
+  const [end] = useState(() => typeof period === 'number' ? Date.now() : period.end)
+  const start = typeof period === 'number' ? end - period : period.start
+  return (
+    <form className="history-search" onSubmit={event => {
+      event.preventDefault()
+      const fields = new FormData(event.currentTarget)
+      const from = String(fields.get('from'))
+      const to = String(fields.get('to'))
+      const start = Date.parse(from)
+      const end = Date.parse(to)
+      if (!Number.isFinite(start) || !Number.isFinite(end) ||
+          localInput(start) !== from || localInput(end) !== to) {
+        setError('Choose valid local times.')
+      } else if (start >= end) {
+        setError('Choose an end time after the start.')
+      } else if (end > Date.now()) {
+        setError('Choose an end time in the past.')
+      } else if (end - start > 31 * 24 * hour) {
+        setError('Choose a range of up to 31 days.')
+      } else {
+        setError('')
+        apply({ start, end })
+      }
+    }}>
+      <label>From
+        <input required type="datetime-local" name="from" min="1970-01-02T00:00"
+          defaultValue={localInput(start)} />
+      </label>
+      <label>To
+        <input required type="datetime-local" name="to" min="1970-01-02T00:00"
+          defaultValue={localInput(end)} />
+      </label>
+      <button type="submit">Apply range</button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  )
 }
 
 export function History() {
-  const [before, setBefore] = useState(0)
-  return <HistoryView key={before} before={before} navigate={setBefore} />
+  const [period, setPeriod] = useState<Period>(hour)
+  const [custom, setCustom] = useState(false)
+  return (
+    <>
+      <section className="card">
+        <div className="toolbar">
+          <h2>Time range</h2>
+          <div className="filters" role="group" aria-label="Time range">
+            {ranges.map(([label, duration]) => (
+              <button key={label} aria-pressed={!custom && period === duration}
+                onClick={() => { setCustom(false); setPeriod(duration) }}>
+                {label}
+              </button>
+            ))}
+            <button aria-pressed={custom} onClick={() => setCustom(true)}>Custom range</button>
+          </div>
+        </div>
+        <p>Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
+        {custom && <CustomRange period={period} apply={setPeriod} />}
+      </section>
+      <HistoryView key={JSON.stringify(period)} period={period} />
+    </>
+  )
 }
 
-function HistoryView({ before, navigate }: { before: number; navigate: (time: number) => void }) {
-  const { data, failed } = useHistory(before)
+function HistoryView({ period }: { period: Period }) {
+  const { data, failed } = useHistory(period)
   if (!data) return <p role="status">{failed ? 'History disconnected. Retrying…' : 'Loading history…'}</p>
-  const { rows, alerts, rules, older } = data
+  const { rows, alerts, rules } = data
   return (
     <>
       {failed && <p role="alert">History disconnected. Showing stale results.</p>}
@@ -38,36 +111,12 @@ function HistoryView({ before, navigate }: { before: number; navigate: (time: nu
         </details>
       </section>
       <section className="card">
-        <div className="toolbar">
-          <h2>10-second averages · {data.retention_days} {data.retention_days === 1 ? 'day' : 'days'} retained</h2>
-          <form
-            className="history-search"
-            onSubmit={event => {
-              event.preventDefault()
-              const time = event.currentTarget.elements.namedItem('before') as HTMLInputElement
-              navigate(time.valueAsNumber)
-            }}
-          >
-            <label>
-              Before (UTC)
-              <input
-                required
-                name="before"
-                type="datetime-local"
-                min="1970-01-01T00:01"
-                max={new Date().toISOString().slice(0, 16)}
-              />
-            </label>
-            <button type="submit">Go</button>
-          </form>
-          <button disabled={older === null} onClick={() => older !== null && navigate(older)}>Older</button>
-          <button disabled={!before} onClick={() => navigate(0)}>Latest</button>
-        </div>
+        <h2>Average usage · {data.retention_days} {data.retention_days === 1 ? 'day' : 'days'} retained</h2>
         {!data.available && <p role="alert">History storage unavailable. Records may be incomplete.</p>}
-        {rows.length === 0 && data.available && <p>{before ? 'No earlier records.' : 'Waiting for the first complete interval…'}</p>}
+        {rows.length === 0 && data.available && <p>No records in this range yet.</p>}
         {rows.length > 0 && (
           <>
-            <p>{stamp(rows[0]!.end_ms)} – {stamp(rows.at(-1)!.end_ms)}</p>
+            <p>Recorded from {stamp(rows[0]!.end_ms)} – {stamp(rows.at(-1)!.end_ms)}</p>
             {rows.slice(1).some(row => row.gap) && <p>Gap in recording</p>}
             <div className="resources">
               {(Object.keys(labels) as (keyof typeof labels)[]).map(key => {
@@ -79,7 +128,7 @@ function HistoryView({ before, navigate }: { before: number; navigate: (time: nu
                 return (
                   <section key={key}>
                     <h2>{labels[key]} <span>{latest === null ? 'Unavailable' : latest.toFixed(1) + '%'}</span></h2>
-                    <Chart points={points} name={labels[key] + ' average'} />
+                    <Chart formatTime={stamp} points={points} name={labels[key] + ' average'} />
                   </section>
                 )
               })}
