@@ -12,7 +12,7 @@ import {
   Thermometer,
   Monitor,
 } from 'lucide-react'
-import { Chart } from './Chart'
+import { Chart, timePositions } from './Chart'
 import type { History } from '../hooks/useMetrics'
 import type { Metrics } from '../types/metrics'
 import { Timestamp, Traffic, ResourceCard, bytes, cpuCounts, rate, failure } from './Metrics'
@@ -156,7 +156,8 @@ export function Hardware({
 }) {
   const { processor, gpu, sensors, batteries, memory, drives, network } = data
   const uptime = formatUptime(processor.value?.uptime_seconds ?? null)
-  const start = history[0]?.cpu.measured_at
+  const positions = timePositions(history.map((m) => m?.cpu.measured_at ?? ''))
+  const start = history.find((m) => m)?.cpu.measured_at
   const elapsed = start
     ? Math.round((Date.parse(data.cpu.measured_at) - Date.parse(start)) / 1000)
     : 0
@@ -222,7 +223,7 @@ export function Hardware({
               <Chart
                 name={'GPU ' + name}
                 points={history.map((m) => ({
-                  at: m?.gpu.measured_at ?? '',
+                  at: m?.cpu.measured_at ?? '',
                   value: m?.gpu.value?.devices[name]?.usage_percent ?? null,
                 }))}
               />
@@ -353,7 +354,7 @@ export function Hardware({
                         v === null
                           ? ''
                           : (points[i - 1] == null ? 'M' : 'L') +
-                            (60 - points.length + i) +
+                            (positions[i]! * 0.6) +
                             ' ' +
                             (100 - v),
                       )

@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import {
   Activity,
+  History as HistoryIcon,
   House,
   Cpu,
   Monitor,
@@ -18,6 +19,7 @@ import {
 import { ResourceCard, resources, Traffic, type Resource } from '../components/Metrics'
 import { Processes, FirefoxTabs } from '../components/Processes'
 import { BootTime, Hardware, Drives, systemSummary, formatUptime } from '../components/Hardware'
+import { History } from '../components/History'
 import { useMetrics } from '../hooks/useMetrics'
 
 const groups = [
@@ -25,6 +27,7 @@ const groups = [
     'System',
     [
       ['Overview', House],
+      ['History & Alerts', HistoryIcon],
       ['Processes', Activity],
     ],
   ],
@@ -261,7 +264,8 @@ export function Dashboard() {
             <Drives sample={data.drives} />
           </>
         )}
-        {data && page !== 'Overview' && page !== 'Settings' && page !== 'Processes' && (
+        {page === 'History & Alerts' && <History />}
+        {data && page !== 'History & Alerts' && page !== 'Overview' && page !== 'Settings' && page !== 'Processes' && (
           <Hardware
             page={page}
             data={data}

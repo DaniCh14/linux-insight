@@ -141,11 +141,12 @@ export function ResourceCard({
   resource: Resource
 }) {
   const { cpu, memory, disk } = data
+  const times = history.map((m) => m?.cpu.measured_at ?? '')
   switch (resource) {
     case 'CPU':
       return (
         <Card
-          times={history.map((m) => m?.cpu.measured_at ?? '')}
+          times={times}
           name="CPU"
           at={cpu.measured_at}
           trend={history.map((m) => m?.cpu.value?.usage_percent ?? null)}
@@ -161,7 +162,7 @@ export function ResourceCard({
     case 'RAM':
       return (
         <Capacity
-          times={history.map((m) => m?.memory.ram.measured_at ?? '')}
+          times={times}
           name="RAM"
           sample={memory.ram}
           trend={history.map((m) => usage(m?.memory.ram.value))}
@@ -170,7 +171,7 @@ export function ResourceCard({
     case 'Swap':
       return (
         <Capacity
-          times={history.map((m) => m?.memory.swap.measured_at ?? '')}
+          times={times}
           name="Swap"
           sample={memory.swap}
           trend={history.map((m) => usage(m?.memory.swap.value))}
@@ -179,7 +180,7 @@ export function ResourceCard({
     case 'Root disk /':
       return (
         <Capacity
-          times={history.map((m) => m?.disk.measured_at ?? '')}
+          times={times}
           name="Root disk /"
           sample={disk}
           trend={history.map((m) => usage(m?.disk.value))}

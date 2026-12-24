@@ -10,10 +10,11 @@ Work through one approved stage at a time. Use one branch per stage, starting fr
 - **Stage 3 — merged into `main` in PR #5.** The [frontend guide](../frontend/README.md) covers the React dashboard, manual refresh and recovery.
 - **Stage 4 — [interactive demo published](https://github.com/DaniCh14/linux-insight/releases/tag/stage-4-demo).** Shared sampling, live charts and automatic reconnection are implemented. The user stopped the performance run early. See the verification record below.
 - **Stage 5 — merged into `main` in [PR #7](https://github.com/DaniCh14/linux-insight/pull/7).** See [results and limitations](#stage-5-results).
+- **Stage 6 — implemented locally.** See [results and limitations](#stage-6-results).
 
 ## Next steps
 
-Stage 6 covers SQLite history and alerts. It requires separate approval.
+Stage 7 covers service and journal inspection. It requires separate approval.
 
 ## MVP 1 — Local system monitor
 
@@ -88,3 +89,10 @@ Stage 6 covers SQLite history and alerts. It requires separate approval.
 - **Hardware.** Verified CPU topology, uptime, memory, Intel graphics, temperatures, battery, SSD activity and network rates. [Fan speed and reserved graphics capacity were unavailable on the test laptop](../backend/README.md#hardware-and-processes).
 - **Verification.** 78 backend, 15 frontend, 19 extension and 9 launcher helper tests passed, along with lint, type checks and the production build. Chromium covered narrow layouts and disconnection after navigation changes. Firefox integration was tested separately. Process termination was simulated.
 - **Performance.** The 32-second API check exceeded the 2% single-CPU target. The 30-minute CPU, peak memory and sampling cadence check remains open.
+
+### Stage 6 results
+
+- **History.** One local SQLite writer stores ten-second CPU, RAM, swap and root disk averages. The [dashboard](../frontend/README.md#explore-the-dashboard) shows recording gaps, rolling one-hour, 24-hour and seven-day ranges and custom intervals in browser local time. The [backend settings](../backend/README.md#local-history-and-alerts) control retention and alert rules.
+- **Alerts.** Duration and cooldown run independently of storage and AI. The collapsed summary in History & Alerts opens via Alert rules to show configured rules and up to 20 recent events in the current backend session. Rules require environment configuration and restart. Disk alerts use fresh 30-second readings.
+- **Verification.** 87 backend and 23 frontend tests passed, including SQLite reopening, expiry, pagination, unavailable storage, duration and cooldown. Ruff, ESLint, TypeScript and the production build passed. Chromium confirmed matching start times across the four live charts and across the history charts, checked the 24 December 2026 local minimum for custom ranges, applied a custom local interval with a temporary backend, fit a 375 px viewport and marked results stale on disconnect. One synthetic cleanup of 60,480 expired rows took 16.7 ms. The 30-minute performance check remains open.
+- **History interface follow-up.** Verified the collapsed summary, rule expansion, four charts, disconnect state and light theme at 375 px in Chromium. Reviewed the dark chart colors and gap shading with synthetic data. Frontend checks passed. Backend code was unchanged.
