@@ -1,4 +1,4 @@
-import { Bot } from 'lucide-react'
+import { Bot, ChevronDown, CircleAlert, CircleCheck, Info, Link, RefreshCw } from 'lucide-react'
 import { useOllama } from '../hooks/useOllama'
 
 type Settings = ReturnType<typeof useOllama>
@@ -25,10 +25,13 @@ function feedback({ busy, action, data }: Settings) {
   }
 }
 
-export function ModelControls({ settings, locked = false }: { settings: Settings; locked?: boolean }) {
+type ControlProps = { settings: Settings; locked?: boolean; diagnostics?: boolean }
+
+export function ModelControls({ settings, locked = false, diagnostics = false }: ControlProps) {
   const { busy, data, update } = settings
   const disabled = busy || locked
   const available = data?.models.includes(data.model)
+  const StatusIcon = busy || data?.status === 'off' ? Info : settings.ready ? CircleCheck : CircleAlert
   return (
     <div className="model-controls">
       <label>
@@ -38,21 +41,24 @@ export function ModelControls({ settings, locked = false }: { settings: Settings
       </label>
       <label>
         Model
-        <select value={available ? data?.model : ''} disabled={disabled || !data?.models.length}
-          onChange={event => void update({ action: 'select', model: event.target.value })}>
-          {!available && <option value="" disabled>{data?.model || 'Select model'}</option>}
-          {data?.models.map(model => <option key={model} value={model}>{model}</option>)}
-        </select>
+        <span className="model-picker">
+          <select value={available ? data?.model : ''} disabled={disabled || !data?.models.length}
+            onChange={event => void update({ action: 'select', model: event.target.value })}>
+            {!available && <option value="" disabled>{data?.model || 'Select model'}</option>}
+            {data?.models.map(model => <option key={model} value={model}>{model}</option>)}
+          </select>
+          {diagnostics && <ChevronDown aria-hidden />}
+        </span>
       </label>
       <div className="model-actions">
         <button type="button" disabled={disabled} onClick={() => void update({ action: 'refresh' })}>
-          Refresh models
+          {diagnostics && <RefreshCw aria-hidden />} Refresh models
         </button>
         <button type="button" disabled={disabled || !data} onClick={() => void update({ action: 'test' })}>
-          Test connection
+          {diagnostics && <Link aria-hidden />} Test connection
         </button>
       </div>
-      <p role="status">{feedback(settings)}</p>
+      <p role="status">{diagnostics && <StatusIcon aria-hidden />}{feedback(settings)}</p>
     </div>
   )
 }

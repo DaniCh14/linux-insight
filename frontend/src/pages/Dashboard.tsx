@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { SlidersHorizontal, GripVertical, ArrowUp, ArrowDown } from 'lucide-react'
+import { Activity, SlidersHorizontal, GripVertical, ArrowUp, ArrowDown } from 'lucide-react'
 import { Diagnostics } from '../components/Diagnostics'
 import { AISettings } from '../components/AISettings'
 import { ResourceCard, resources, Traffic, type Resource } from '../components/Metrics'
@@ -84,9 +84,12 @@ export function Dashboard() {
           go(name)
         }}
       />
-      <main>
+      <main className={page === 'Diagnostics' ? 'diagnostics-page' : undefined}>
         <header>
-          <h1>{titles[page] ?? page}</h1>
+          <h1>
+            {page === 'Diagnostics' && <Activity aria-hidden />}
+            {titles[page] ?? page}
+          </h1>
           {page === 'Settings' && <p>Changes apply to this tab until reload.</p>}
           {page === 'Processes' && data?.processes.value && (
             <p>{data.processes.value.rows.length} active processes</p>

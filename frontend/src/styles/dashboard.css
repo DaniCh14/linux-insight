@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './sidebar.css';
+@import './diagnostics.css';
 
 .shell {
   color-scheme: dark;
@@ -882,37 +883,6 @@ footer time {
   color: var(--muted);
 }
 
-.diagnosis {
-  max-width: 760px;
-}
-.diagnosis form {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin: 20px 0;
-}
-.diagnosis label {
-  width: 100%;
-}
-.diagnosis input {
-  flex: 1 1 260px;
-}
-.diagnosis h3 {
-  font-weight: 600;
-  margin-top: 16px;
-}
-.diagnosis p,
-.diagnosis li {
-  margin-top: 6px;
-  color: var(--muted);
-}
-.diagnosis li p {
-  white-space: pre-line;
-}
-.diagnosis code {
-  color: var(--mint);
-}
-
 .ai-settings {
   grid-column: 1 / -1;
 }
@@ -935,8 +905,12 @@ footer time {
   margin: 0;
   border: none;
 }
-.model-controls select {
+.model-picker {
+  min-width: 0;
   max-width: 300px;
+}
+.model-controls select {
+  max-width: 100%;
 }
 .model-actions {
   display: flex;

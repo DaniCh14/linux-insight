@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { Send, Sparkles } from 'lucide-react'
 import { diagnose, messages, type Report } from '../api/diagnostics'
-
 import { useOllama } from '../hooks/useOllama'
 import { ModelControls } from './AISettings'
 
@@ -56,16 +56,18 @@ export function Diagnostics({ online }: { online: boolean }) {
   }
 
   return <section className="card diagnosis">
-    <h2>Ask about this computer</h2>
+    <h2><Sparkles aria-hidden /> Ask about this computer</h2>
     <p>Ollama runs locally. Only topics and timestamped summaries go to the model.
       Each question starts a new diagnosis. The first answer may take longer while the model loads.</p>
-    <ModelControls settings={settings} locked={pending} />
+    <ModelControls settings={settings} locked={pending} diagnostics />
     <form onSubmit={event => { event.preventDefault(); void ask() }}>
       <label htmlFor="question">Question in Romanian or English</label>
       <input id="question" maxLength={400} value={question} disabled={pending}
         placeholder="Type a question" onFocus={event => event.target.select()}
         onChange={event => { setQuestion(event.target.value); setReport(null); setFailed(false) }} />
-      <button disabled={!online || !settings.ready || pending || !question.trim()}>Ask Ollama</button>
+      <button disabled={!online || !settings.ready || pending || !question.trim()}>
+        <Send aria-hidden /> Ask Ollama
+      </button>
     </form>
     <div role="status">
       {online && !question.trim() && <p>Type a question to enable Ask Ollama.</p>}

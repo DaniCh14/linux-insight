@@ -1,0 +1,186 @@
+.dark:has(.diagnostics-page) {
+  background: #0c1015;
+}
+.dark .diagnostics-page {
+  --panel: #151b23;
+  --line: #2b3441;
+  --ink: #edf1f7;
+  --muted: #a6b1c2;
+  --hover: #202936;
+  --field-line: #364254;
+  --status: #8796ad;
+}
+main.diagnostics-page {
+  color: var(--ink);
+  padding-inline: clamp(16px, 4vw, 68px);
+}
+.diagnostics-page header {
+  padding: 22px 0 28px;
+  margin-bottom: clamp(24px, 3vw, 44px);
+}
+.diagnostics-page h1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: clamp(28px, 2.7vw, 40px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+.diagnostics-page h1 svg {
+  color: var(--muted);
+  width: 0.8em;
+  height: 0.8em;
+}
+.diagnostics-page .diagnosis {
+  --space: clamp(22px, 3vw, 43px);
+  max-width: 1065px;
+  padding: clamp(18px, 2.25vw, 32px);
+  border-radius: 13px;
+  font-size: clamp(15px, 1.25vw, 18px);
+}
+.diagnosis h2 {
+  gap: 12px;
+  font-size: clamp(20px, 1.7vw, 24px);
+  font-weight: 650;
+}
+.diagnosis svg {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+  stroke-width: 1.8;
+}
+.diagnosis h2 svg {
+  width: 0.9em;
+  height: 0.9em;
+}
+.diagnosis > p {
+  margin-top: 10px;
+  font-size: inherit;
+  line-height: 1.5;
+}
+.diagnosis .model-controls {
+  margin: var(--space) 0;
+  padding-block: var(--space);
+  border-block: 1px solid var(--line);
+  gap: 20px 22px;
+}
+.diagnosis .model-controls label:first-child {
+  flex-direction: row-reverse;
+  margin-right: 6px;
+}
+.diagnosis input[type='checkbox'] {
+  accent-color: #3ab58f;
+  width: 21px;
+  height: 21px;
+  cursor: pointer;
+}
+.diagnosis .model-controls label:nth-child(2),
+.diagnosis form label,
+.diagnosis .model-actions svg,
+.diagnosis .model-picker svg {
+  color: var(--muted);
+}
+.diagnosis .model-picker {
+  position: relative;
+}
+.diagnosis .model-picker svg {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.diagnosis .model-picker select,
+.diagnosis form input {
+  background: var(--panel);
+  border-color: var(--field-line, var(--track));
+  border-radius: 10px;
+  padding: 10px 16px;
+  color: var(--ink);
+}
+.diagnosis .model-picker select {
+  appearance: none;
+  padding-right: 48px;
+  min-height: 2.75em;
+  text-overflow: ellipsis;
+}
+.diagnosis .model-actions {
+  gap: 16px;
+}
+.diagnosis .model-actions button,
+.diagnosis form button {
+  gap: 10px;
+  padding: 10px 16px;
+  min-height: 2.75em;
+  font-size: inherit;
+  font-weight: 550;
+  border-radius: 10px;
+  border-color: var(--field-line, var(--track));
+}
+.diagnosis .model-actions button:enabled:hover {
+  border-color: var(--muted);
+}
+.diagnosis .model-controls p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--status, var(--muted));
+  font-size: 0.88em;
+}
+.diagnosis form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+.diagnosis form label {
+  width: 100%;
+}
+.diagnosis form input {
+  flex: 1 1 260px;
+  min-height: 2.95em;
+}
+.diagnosis form button {
+  background: #0e718b;
+  border-color: transparent;
+  color: white;
+}
+.diagnosis form button:enabled:hover {
+  background: #087c96;
+}
+.diagnosis > [role='status']:not(:empty) {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.diagnosis h3 {
+  font-weight: 600;
+  margin-top: 16px;
+}
+.diagnosis > [role='status'] p,
+.diagnosis li {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: inherit;
+}
+.diagnosis li p {
+  white-space: pre-line;
+}
+.diagnosis code {
+  color: var(--mint);
+}
+@media (max-width: 600px) {
+  .diagnosis .model-actions,
+  .diagnosis .model-controls label:nth-child(2),
+  .diagnosis form button {
+    width: 100%;
+  }
+  .diagnosis .model-actions {
+    gap: 8px;
+  }
+  .diagnosis .model-actions button {
+    flex: 1 1 auto;
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+}
