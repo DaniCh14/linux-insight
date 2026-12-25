@@ -526,7 +526,7 @@ test('shows the live alert badge and supports quick jump and collapse', () => {
   expect(nav.getAllByRole('button')).toHaveLength(1)
   fireEvent.keyDown(search, { key: 'Enter' })
   expect(nav.getByLabelText('GPU & Graphics').getAttribute('aria-current')).toBe('page')
-  expect(nav.getAllByRole('button')).toHaveLength(8)
+  expect(nav.getAllByRole('button')).toHaveLength(9)
   act(() => sockets[0]!.onclose?.())
   expect(nav.queryByTitle('2 recent session alerts')).toBeNull()
 })

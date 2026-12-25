@@ -8,6 +8,7 @@ import {
   HardDrive,
   LayoutGrid,
   Monitor,
+  MessageCircle,
   Moon,
   RefreshCw,
   Search,
@@ -28,6 +29,7 @@ const groups = [
       ['History & Alerts', Bell],
       ['Processes', Activity],
       ['Services', Server],
+      ['Diagnostics', MessageCircle],
     ],
   ],
   [

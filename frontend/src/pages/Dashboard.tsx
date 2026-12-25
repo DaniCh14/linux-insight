@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { SlidersHorizontal, GripVertical, ArrowUp, ArrowDown } from 'lucide-react'
+import { Diagnostics } from '../components/Diagnostics'
 import { ResourceCard, resources, Traffic, type Resource } from '../components/Metrics'
 import { Processes, FirefoxTabs } from '../components/Processes'
 import { BootTime, Hardware, Drives, systemSummary } from '../components/Hardware'
@@ -191,7 +192,8 @@ export function Dashboard() {
         )}
         {page === 'History & Alerts' && <History />}
         {page === 'Services' && <Services online={state === 'fresh'} />}
-        {data && page !== 'Services' && page !== 'History & Alerts' && page !== 'Overview' && page !== 'Settings' && page !== 'Processes' && (
+        {page === 'Diagnostics' && <Diagnostics online={state === 'fresh'} />}
+        {data && page !== 'Diagnostics' && page !== 'Services' && page !== 'History & Alerts' && page !== 'Overview' && page !== 'Settings' && page !== 'Processes' && (
           <Hardware
             page={page}
             data={data}
