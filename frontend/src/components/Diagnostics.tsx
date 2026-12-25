@@ -29,7 +29,7 @@ function Result({ report }: { report: Report }) {
 
 export function Diagnostics({ online, active = true }: { online: boolean; active?: boolean }) {
   const settings = useOllama(active)
-  const [question, setQuestion] = useState('De ce merge lent laptopul?')
+  const [question, setQuestion] = useState('')
   const [askedModel, setAskedModel] = useState('')
   const [pending, setPending] = useState(false)
   const [report, setReport] = useState<Report | null>(null)
@@ -66,14 +66,13 @@ export function Diagnostics({ online, active = true }: { online: boolean; active
     <form onSubmit={event => { event.preventDefault(); void ask() }}>
       <label htmlFor="question">Question in Romanian or English</label>
       <input id="question" maxLength={400} value={question} disabled={pending}
-        placeholder="Type a question" onFocus={event => event.target.select()}
+        placeholder="Type a question"
         onChange={event => { setQuestion(event.target.value); setReport(null); setFailed(false) }} />
       <button disabled={!online || !settings.ready || pending || !question.trim()}>
         <Send aria-hidden /> Ask Ollama
       </button>
     </form>
     <div role="status">
-      {online && !question.trim() && <p>Type a question to enable Ask Ollama.</p>}
       {!online && <p>Waiting for live monitoring.</p>}
       {pending && <p>Checking local evidence and waiting for Ollama…</p>}
       {failed && <p>Could not reach diagnostics. Check local access and try again.</p>}

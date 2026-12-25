@@ -64,6 +64,10 @@ test('discovers and tests models, then reuses saved preferences on Diagnostics',
   await screen.findByText('qwen:3b')
   expect((screen.getByLabelText('Model') as HTMLSelectElement).value).toBe('qwen:3b')
   const ask = screen.getByText('Ask Ollama') as HTMLButtonElement
+  const input = screen.getByPlaceholderText('Type a question') as HTMLInputElement
+  expect(input.value).toBe('')
+  expect(ask.disabled).toBe(true)
+  fireEvent.change(input, { target: { value: 'CPU' } })
   expect(ask.disabled).toBe(false)
   fireEvent.click(screen.getByLabelText('Enable AI'))
   await screen.findByText(/AI is off/)
@@ -72,7 +76,6 @@ test('discovers and tests models, then reuses saved preferences on Diagnostics',
   await waitFor(() => expect(ask.disabled).toBe(false))
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '  ' } })
   expect(ask.disabled).toBe(true)
-  screen.getByText(/Type a question to enable/)
 })
 
 test('keeps questions blocked when Ollama is unreachable or the model is missing', async () => {
