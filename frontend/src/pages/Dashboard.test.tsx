@@ -577,12 +577,12 @@ test('keeps the question and a single pending diagnosis across CPU & RAM visits'
   await open('CPU & RAM')
   expect(chat.mock.calls[0]![0].aborted).toBe(false)
   await open('Diagnostics')
-  screen.getByText(/waiting for Ollama/)
+  screen.getByText(/Waiting for Ollama/)
   await open('CPU & RAM')
   await act(async () => {
     finish(Response.json({
       status: 'ok', events: [],
-      answer: { hypothesis: 'Memory pressure', missing: 'Trend', next_check: 'Review history' },
+      answer: 'Memory pressure',
     }))
   })
   await open('Diagnostics')

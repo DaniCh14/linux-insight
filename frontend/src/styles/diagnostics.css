@@ -184,3 +184,14 @@ main.diagnostics-page {
     font-size: 14px;
   }
 }
+.diagnosis > [role='status'] .chat-answer {
+  white-space: pre-wrap;
+  color: var(--ink);
+  line-height: 1.6;
+}
+.diagnosis .new-chat {
+  margin-top: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--hover);
+}

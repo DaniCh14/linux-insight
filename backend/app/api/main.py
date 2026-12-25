@@ -114,12 +114,12 @@ def create_app() -> FastAPI:
             dashboard_owner, request.client.port, viewer_port, PORT
         )
 
-    async def payload(request: Request) -> bytearray | None:
+    async def payload(request: Request, limit: int = 1024) -> bytearray | None:
         if request.headers.get("content-type", "").split(";")[0] != "text/plain":
             return None
         raw = bytearray()
         async for chunk in request.stream():
-            if len(raw) + len(chunk) > 1024:
+            if len(raw) + len(chunk) > limit:
                 return None
             raw.extend(chunk)
         return raw
@@ -154,7 +154,7 @@ def create_app() -> FastAPI:
 
     @app.post(CHAT)
     async def chat(request: Request) -> Report:
-        raw = await payload(request)
+        raw = await payload(request, limit=16384)
         try:
             question = Question.model_validate_json(raw or b"")
         except ValidationError:

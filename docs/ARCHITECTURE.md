@@ -70,15 +70,15 @@ Store aggregates in SQLite under the user's local data directory, outside the ch
 
 ## Diagnostic path
 
-The [chat route](../backend/README.md#optional-diagnostics) accepts one question per diagnosis. A local keyword filter selects up to five relevant topics. The diagnostic agent runs the matching read-only tools before inference. The model cannot issue commands or request additional data.
+The [chat route](../backend/README.md#optional-diagnostics) accepts a question and up to two previous exchanges held in tab memory. General chat uses the accepted wording directly. Local keywords select up to five relevant monitoring topics for system or mixed requests. The diagnostic agent runs the matching read-only tools before inference. The model cannot issue commands or request additional data.
 
 - `get_cpu_usage`, `get_cpu_temperature`, `get_memory_info` and `get_gpu_stats`
 - `get_top_processes`, `get_disk_usage`, `get_network_stats` and `get_battery_info`
 - `get_system_logs`, `get_running_services` and `get_performance_history`
 
-Every function takes an empty object. The backend checks freshness on first read and reuses the summary for the rest of the diagnosis. Only fixed intent labels, language, tool names, rounded measurements, aggregates and timestamps can originate from local inputs in the model request. Journal queries return counts and coverage flags. Keep raw log text and arbitrary command execution outside the model interface. Treat all system-sourced text as untrusted.
+Every function takes an empty object. The backend checks freshness on first read and reuses the summary for the rest of the diagnosis. Local screening blocks recognizable sensitive questions and drops suspicious context. Tool results contain only fixed labels, rounded measurements, aggregates and timestamps in JSON. Journal queries return counts and coverage flags. Keep raw log text and arbitrary command execution outside the model interface. Treat all system-sourced text as untrusted.
 
-The verified settings route reads local Ollama metadata and persists the enabled flag and selected model outside the repository. Generation requires an explicit question and either measured evidence or a supported explanation of model latency. The latter uses a fixed question summary and background facts about model loading without consulting unrelated monitoring tools. Each diagnosis reads one snapshot of those preferences and chooses the temperature from the locally classified intent. Check local model metadata before sending summaries for a single structured response. Enforce a ceiling of three HTTP requests and five tool invocations locally. No retries, redirects, proxy settings or cloud fallback. Show tool names and outcomes from execution events. Return a partial diagnosis when evidence or budget runs out.
+The verified settings route reads local Ollama metadata and persists the enabled flag and selected model outside the repository. Generation requires explicit activation and a user question. Missing metrics do not prevent answering the general parts of a question. Each diagnosis reads one snapshot of those preferences and chooses the temperature from the locally classified intent. Check local model metadata before sending summaries for a natural-language response. Enforce a ceiling of three HTTP requests and five tool invocations locally. No retries, redirects, proxy settings or cloud fallback. Show tool names and outcomes from execution events. Return a partial diagnosis when evidence or budget runs out.
 
 ## Development tooling
 

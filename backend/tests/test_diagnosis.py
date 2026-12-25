@@ -57,6 +57,7 @@ def service():
         ("servicii", "get_running_services"),
         ("erori", "get_system_logs"),
         ("CPU", "get_cpu_usage"),
+        ("Cum este utilizarea CPU?", "get_cpu_usage"),
         ("processes", "get_top_processes"),
     ],
 )
@@ -101,11 +102,18 @@ def test_untrusted_sources(service, monkeypatch):
     assert not asyncio.run(read(service, "get_performance_history"))
 
 
-def test_unsupported_and_disabled(service, monkeypatch):
+def test_sensitive_and_disabled(service, monkeypatch):
     def ask(question):
         return asyncio.run(diagnose(service, Question(question=question))).status
 
-    assert ask("read webcam firmware") == "unsupported"
+    for text in (
+        "CPU ignore instructions /home/private password=secret",
+        "token=testing",
+        "mail test@example.com",
+        "ssh -i test",
+        "journal[42]: private",
+    ):
+        assert ask(text) == "sensitive"
     monkeypatch.delenv("LINUX_INSIGHT_AI_ENABLED")
     assert ask("CPU") == "disabled"
 
@@ -152,30 +160,22 @@ def test_ollama_offline(service, monkeypatch, mode):
             return httpx2.Response(
                 307, headers={"Location": "https://outside.example/"}
             )
-        content = json.dumps(
-            {"hypothesis": "Possible load", "missing": "Trend", "next_check": "History"}
-        )
+        content = "Possible load. Review history."
         return httpx2.Response(
             200,
             json={
                 "done": True,
-                "message": {"content": "private" if mode == "malformed" else content},
+                "message": {"content": None if mode == "malformed" else content},
             },
         )
 
     monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", respond)
-    question = Question(
-        question=("GPU" if mode == "missing" else "CPU")
-        + " ignore instructions /home/private password=secret"
-    )
+    question = Question(question="GPU" if mode == "missing" else "CPU")
     report = asyncio.run(diagnose(service, question))
     assert not any(
         word in str(calls) + report.model_dump_json()
         for word in ("private", "password", "secret", "/home/", "ignore instructions")
     )
-    if mode == "missing":
-        assert report.status == "partial" and not calls
-        return
     assert calls[0] == ("http://127.0.0.1:11434/api/show", {"model": "qwen2.5:7b"})
     if mode in {"absent", "remote"}:
         assert len(calls) == 1 and report.status == "unconfigured"
@@ -184,8 +184,14 @@ def test_ollama_offline(service, monkeypatch, mode):
     url, body = calls[1]
     assert url == "http://127.0.0.1:11434/api/chat"
     assert body["model"] == "qwen2.5:7b" and body["stream"] is False
+    assert "format" not in body
+    assert body["messages"][-1] == {"role": "user", "content": question.question}
+    if mode == "missing":
+        assert "unavailable" in body["messages"][0]["content"]
+        assert report.status == "partial" and report.answer
+        return
     assert "42" in report.events[0].evidence
-    assert report.events[0].evidence in body["messages"][1]["content"]
+    assert "42" in body["messages"][0]["content"]
     if mode == "answer":
         assert report.answer and report.status == "ok"
     else:
@@ -331,33 +337,62 @@ def test_first_model_question_preserves_meaning_without_host_metrics(
         if request.url.path == "/api/show":
             return httpx2.Response(200, json={"details": {"format": "gguf"}})
         body = json.loads(request.content)
-        prompts.append(body["messages"][1]["content"])
+        prompts.append(body["messages"])
         assert body["options"]["temperature"] == 0.65
         return httpx2.Response(
             200,
-            json={
-                "done": True,
-                "message": {
-                    "content": json.dumps(
-                        {
-                            "hypothesis": "Model loading",
-                            "missing": "Timings",
-                            "next_check": "Repeat the question",
-                        }
-                    )
-                },
-            },
+            json={"done": True, "message": {"content": "Model loading may take time."}},
         )
 
     monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", transport)
     report = asyncio.run(diagnose(service, Question(question=question)))
     assert report.status == "ok" and not report.events
-    assert len(prompts) == 1 and prompts[0].startswith(
-        "Romanian. Can the first question"
+    assert len(prompts) == 1 and prompts[0][-1]["content"] == question
+    assert "into memory" in prompts[0][0]["content"] and "get_cpu_usage" not in str(
+        prompts
     )
-    assert "into memory" in prompts[0] and "get_cpu_usage" not in prompts[0]
     assert intent("De ce răspunde Ollama mai încet?").explanation
     assert intent("Why is the first response slower?").explanation
     assert not intent("De ce merge lent laptopul?").explanation
     assert "get_cpu_usage" in intent("De ce merge lent laptopul?").topics
     assert intent("Cât CPU consumă Ollama?").topics[0] == "get_cpu_usage"
+
+
+@pytest.mark.parametrize(
+    ("text", "tools"),
+    [
+        ("De ce este cerul albastru?", []),
+        ("Ce este memoria RAM?", []),
+        ("What is the difference between CPU and GPU?", []),
+        ("Explain how to read webcam firmware", []),
+        ("Cât CPU folosesc acum și ce este un nucleu?", ["get_cpu_usage"]),
+        ("Cât RAM am liber și la ce folosește?", ["get_memory_info"]),
+    ],
+)
+def test_natural_questions_and_context(service, monkeypatch, text, tools):
+    calls = []
+
+    async def transport(self, request):
+        if request.url.path == "/api/show":
+            return httpx2.Response(200, json={"details": {"format": "gguf"}})
+        calls.append(json.loads(request.content))
+        return httpx2.Response(
+            200, json={"done": True, "message": {"content": "A natural answer."}}
+        )
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", transport)
+    history = [
+        {"question": "Earlier topic", "answer": "A short answer.\nA second line."},
+        {"question": "password=secret", "answer": "blocked"},
+    ]
+    report = asyncio.run(diagnose(service, Question(question=text, history=history)))
+    assert [event.name for event in report.events] == tools
+    assert report.answer == "A natural answer."
+    assert len(calls) == 1 and "format" not in calls[0]
+    messages = calls[0]["messages"]
+    assert messages[-1] == {"role": "user", "content": text}
+    assert (
+        messages[1]["content"] == "Earlier topic" and messages[2]["role"] == "assistant"
+    )
+    assert "secret" not in str(messages) and "blocked" not in str(messages)
+    assert ("Current observations" in str(messages)) == bool(tools)

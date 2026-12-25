@@ -1,11 +1,11 @@
 import { z } from 'zod'
 
 export const messages = {
-  ok: 'Diagnosis complete',
+  ok: 'Answer received',
   disabled: 'AI is off. Turn on Enable AI to ask a question.',
   changed: 'The model changed in another view. Refresh models before asking again.',
   unconfigured: 'Check the local model with ollama list and verify the backend Ollama settings.',
-  unsupported: 'No supported topic detected. Try CPU, RAM, disk, network or services.',
+  sensitive: 'Question blocked locally. Remove sensitive details, commands or pasted logs and try again.',
   busy: 'Another diagnosis is running. Try again shortly.',
   failed: 'Ollama could not answer. Check that it is running locally. Monitoring continues.',
   partial: 'Incomplete evidence. Check missing sources in the dashboard.',
@@ -19,19 +19,17 @@ const schema = z.object({
     outcome: z.enum(['ok', 'cached', 'unavailable', 'invalid', 'timeout', 'interrupted']),
     evidence: z.string(),
   })).max(5),
-  answer: z.object({
-    hypothesis: z.string(),
-    missing: z.string(),
-    next_check: z.string(),
-  }).nullable(),
+  answer: z.string().min(1).max(8000).nullable(),
 })
 export type Report = z.infer<typeof schema>
 
-export async function diagnose(question: string, model: string, signal: AbortSignal) {
+export type Turn = { question: string; answer: string }
+
+export async function diagnose(question: string, model: string, signal: AbortSignal, history: Turn[]) {
   const response = await fetch('http://127.0.0.1:8000/api/v1/chat', {
     method: 'POST',
     redirect: 'error',
-    body: JSON.stringify({ question, model }),
+    body: JSON.stringify({ question, model, history }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(95000)]),
   })
   if (!response.ok) throw new Error('Request rejected')

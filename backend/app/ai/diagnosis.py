@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.ai import preferences, provider
+from app.ai import preferences, privacy, provider
 from app.ai.evidence import intent, read
 from app.services.metrics import MetricsService
 
@@ -12,6 +12,7 @@ from app.services.metrics import MetricsService
 class Question(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     model: str | None = Field(default=None, max_length=192)
+    history: list[provider.Turn] = Field(default_factory=list, max_length=2)
     question: str = Field(min_length=1, max_length=400)
 
 
@@ -26,7 +27,7 @@ class Report(BaseModel):
         "disabled",
         "changed",
         "unconfigured",
-        "unsupported",
+        "sensitive",
         "busy",
         "budget",
         "failed",
@@ -34,7 +35,7 @@ class Report(BaseModel):
         "ok",
     ]
     events: list[Event] = []
-    answer: provider.Answer | None = None
+    answer: str | None = Field(default=None, max_length=8000)
 
 
 def format_evidence(data: dict) -> str:
@@ -60,7 +61,7 @@ class Session:
         self.service = service
         self.topics = topics
         self.events: list[Event] = []
-        self.cache: dict[str, str] = {}
+        self.cache: dict[str, dict] = {}
         self.lock = asyncio.Lock()
         self.exhausted = False
         self.requests = 0
@@ -90,9 +91,9 @@ class Session:
                         async with asyncio.timeout(4):
                             data = await read(self.service, name)
                         if data:
-                            self.cache[name] = format_evidence(data)
+                            self.cache[name] = data
                         event.outcome = "ok" if data else "unavailable"
-                    event.evidence = self.cache.get(name, "")
+                    event.evidence = format_evidence(self.cache.get(name, {}))
         except json.JSONDecodeError:
             event.outcome = "invalid"
         except TimeoutError:
@@ -111,22 +112,25 @@ async def diagnose(service: MetricsService, question: Question) -> Report:
         return Report(status="disabled")
     if question.model is not None and question.model != settings.model:
         return Report(status="changed")
+    if not privacy.safe(question.question):
+        return Report(status="sensitive")
+    history = [
+        turn
+        for turn in question.history
+        if privacy.safe(turn.question) and privacy.safe(turn.answer.replace("\n", " "))
+    ]
     request = intent(question.question)
     topics = request.topics
-    if not topics and not request.explanation:
-        return Report(status="unsupported")
     session = Session(service, topics)
     try:
         async with asyncio.timeout(90):
-            observations = []
+            observations = {}
             for name in topics:
-                summary = await session.invoke(name, "{}")
-                observations.append(f"{name}: {summary}")
-            if not session.cache and not request.explanation:
-                return Report(status="partial", events=session.events)
+                outcome = await session.invoke(name, "{}")
+                observations[name] = session.cache.get(name, outcome)
             answer = await provider.run(
                 session.before_request,
-                "\n".join([request.prompt, *observations]),
+                provider.messages(request, question.question, history, observations),
                 settings.model,
                 request.temperature,
             )

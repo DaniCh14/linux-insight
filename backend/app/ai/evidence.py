@@ -19,7 +19,7 @@ TOPICS = {
     "get_disk_usage": "disk disc discul ssd storage spatiu filesystem",
     "get_network_stats": "network traffic internet retea reteaua trafic wifi",
     "get_battery_info": "battery baterie bateria charge autonomy autonomie",
-    "get_system_logs": "warnings errors erori avertismente journal jurnal log logs loguri",
+    "get_system_logs": "warnings errors erori avertismente journal jurnal log logs loguri logurile",
     "get_running_services": "services service servicii serviciile systemd",
     "get_performance_history": "history istoric trend recent earlier recentul evolutie",
 }
@@ -27,7 +27,7 @@ TOPICS = {
 
 class Intent(NamedTuple):
     topics: list[str]
-    prompt: str
+    language: str
     temperature: float
     explanation: bool = False
 
@@ -78,91 +78,169 @@ def model_latency(words: set[str]) -> bool:
 
 def intent(question: str) -> Intent:
     normalized = unicodedata.normalize("NFD", question.lower())
-    words = set(
-        re.findall(
-            "[a-z]+", "".join(c for c in normalized if not unicodedata.combining(c))
-        )
-    )
+    plain = "".join(c for c in normalized if not unicodedata.combining(c))
+    words = set(re.findall("[a-z]+", plain))
     topics = [name for name, keys in TOPICS.items() if words.intersection(keys.split())]
     if "get_cpu_temperature" in topics and not words.intersection(
         {"usage", "utilizare", "load"}
     ):
         topics = [name for name in topics if name != "get_cpu_usage"]
+    english = [
+        "why",
+        "explain",
+        "ideas",
+        "creative",
+        "chat",
+        "how",
+        "what",
+        "which",
+        "is",
+        "my",
+        "show",
+        "are",
+        "check",
+        "the",
+        "high",
+        "low",
+        "slow",
+        "first",
+        "slower",
+        "usage",
+        "running",
+        "please",
+        "temperature",
+        "memory",
+        "battery",
+        "network",
+        "services",
+        "processes",
+        "history",
+        "errors",
+        "tell",
+        "who",
+        "when",
+        "where",
+        "write",
+        "hello",
+        "can",
+        "does",
+    ]
+    romanian = [
+        "de",
+        "ce",
+        "cum",
+        "care",
+        "este",
+        "mele",
+        "meu",
+        "cat",
+        "sunt",
+        "spune",
+        "explica",
+        "scrie",
+        "salut",
+        "pentru",
+        "as",
+        "vrea",
+    ]
     language = (
         "English"
-        if words.intersection(
-            [
-                "why",
-                "explain",
-                "ideas",
-                "creative",
-                "chat",
-                "how",
-                "what",
-                "which",
-                "is",
-                "my",
-                "show",
-                "are",
-                "check",
-                "the",
-                "high",
-                "low",
-                "slow",
-                "first",
-                "slower",
-                "usage",
-                "running",
-                "please",
-                "temperature",
-                "memory",
-                "battery",
-                "network",
-                "services",
-                "processes",
-                "history",
-                "errors",
-            ]
-        )
+        if words.intersection(english) and not words.intersection(romanian)
         else "Romanian"
     )
-    if words.intersection({"de", "ce", "cum", "care", "este", "mele", "meu", "cat"}):
-        language = "Romanian"
-    if not topics and model_latency(words):
-        first = words.intersection({"first", "initial", "prima", "primul"})
-        question = (
-            "Can the first question to the model take longer than subsequent questions, and why?"
-            if first
-            else "What affects how quickly the local model answers?"
+
+    # Distinguish a concept from a request for readings on this machine.
+    local = [
+        "my",
+        "mine",
+        "now",
+        "currently",
+        "check",
+        "available",
+        "used",
+        "running",
+        "meu",
+        "mea",
+        "mele",
+        "am",
+        "acum",
+        "verifica",
+        "arata",
+        "afiseaza",
+        "folosesc",
+        "utilizarea",
+        "ocupata",
+        "liberi",
+        "folosita",
+        "consuma",
+        "liber",
+        "libera",
+        "disponibil",
+        "disponibila",
+        "ocupat",
+        "laptopul",
+        "calculatorul",
+        "sistemul",
+        "procesele",
+        "serviciile",
+        "traficul",
+        "incalzeste",
+        "overheating",
+        "logurile",
+    ]
+    conceptual = re.search(
+        r"\b(what (is|are)|how does|ce (este|e|inseamna|sunt)|cum functioneaza|"
+        r"explain|explica|difference|diferenta|compare|compara|define|defineste)\b",
+        plain,
+    )
+    metric = len(words) <= 2 or words.intersection(
+        {
+            "usage",
+            "utilizare",
+            "consum",
+            "high",
+            "low",
+            "hot",
+            "spatiu",
+            "current",
+            "curent",
+            "actual",
+        }
+    )
+    if not words.intersection(local) and (conceptual or not metric):
+        topics = []
+    latency = model_latency(words)
+    if (
+        not topics
+        and not latency
+        and words.intersection({"slow", "lent", "incet", "lag", "blocheaza"})
+        and words.intersection(
+            {
+                "laptop",
+                "laptopul",
+                "calculatorul",
+                "computer",
+                "pc",
+                "sistemul",
+                "system",
+            }
         )
-        return Intent(
-            [],
-            f"{language}. {question}\n"
-            "Ollama loads the model into memory if it is not already resident. "
-            "Later requests can reuse it until it is unloaded. Generating longer answers "
-            "also takes time. No timing or load state was measured. "
-            "Suggest comparing two identical short requests to the same model.",
-            0.0 if "json" in words else 0.65,
-            explanation=True,
-        )
-    if not topics and words.intersection({"slow", "lent", "incet", "lag", "blocheaza"}):
+    ):
         topics = [
             "get_cpu_usage",
             "get_memory_info",
             "get_top_processes",
             "get_performance_history",
         ]
-    goal = (
-        "explain possible causes"
-        if words.intersection({"why", "ce", "cause", "slow", "lent"})
-        else "assess current state"
-    )
     # Explicit technical requests take precedence over conversational wording.
     technical = "get_system_logs" in topics or words.intersection(
         {
             "json",
             "log",
             "loguri",
+            "logurile",
+            "journal",
+            "jurnal",
             "logs",
             "monitor",
             "monitoring",
@@ -177,40 +255,38 @@ def intent(question: str) -> Intent:
             "bash",
         }
     )
-    temperature = 0.0
-    if not technical:
-        if words.intersection(
-            {
-                "brainstorm",
-                "brainstorming",
-                "ideas",
-                "idei",
-                "creative",
-                "creativ",
-                "creativitate",
-            }
-        ):
-            goal = "suggest alternative read-only checks based on the evidence"
-            temperature = 0.9
-        elif words.intersection(
-            {
-                "explain",
-                "explanation",
-                "explica",
-                "explicatii",
-                "explicatie",
-                "chat",
-                "discutam",
-                "talk",
-            }
-        ):
-            goal = "explain the meaning of the observed metrics in simple terms"
-            temperature = 0.65
-    return Intent(
-        topics[:5],
-        f"{language}. {goal}. Topics: {', '.join(topics[:5])}",
-        temperature,
+    creative = words.intersection(
+        [
+            "brainstorm",
+            "brainstorming",
+            "ideas",
+            "idei",
+            "creative",
+            "creativ",
+            "creativitate",
+        ]
     )
+    conversational = words.intersection(
+        [
+            "explain",
+            "explanation",
+            "explica",
+            "explicatii",
+            "explicatie",
+            "chat",
+            "discutam",
+            "talk",
+        ]
+    )
+    if technical:
+        temperature = 0.0
+    elif creative:
+        temperature = 0.9
+    elif conversational or not topics:
+        temperature = 0.65
+    else:
+        temperature = 0.0
+    return Intent(topics[:5], language, temperature, latency)
 
 
 def summarize(name, value):
@@ -218,7 +294,13 @@ def summarize(name, value):
         case "get_cpu_usage":
             if value.usage_percent is not None:
                 return {"busy_%": round(value.usage_percent)}
-        case "get_disk_usage" | "get_memory_info":
+        case "get_memory_info" if value.total_bytes:
+            return {
+                "used_%": round(usage(value)),
+                "total_MiB": round(value.total_bytes / 2**20),
+                "available_MiB": round(value.available_bytes / 2**20),
+            }
+        case "get_disk_usage":
             if (used := usage(value)) is not None:
                 return {"used_%": round(used)}
         case "get_cpu_temperature":

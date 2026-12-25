@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Send, Sparkles } from 'lucide-react'
-import { diagnose, messages, type Report } from '../api/diagnostics'
+import { diagnose, messages, type Report, type Turn } from '../api/diagnostics'
 import { useOllama } from '../hooks/useOllama'
 import { ModelControls } from './AISettings'
 
 function Result({ report }: { report: Report }) {
   const { answer, events } = report
   return <>
-    <p>{messages[report.status]}</p>
+    {answer && <p className="chat-answer">{answer}</p>}
+    {report.status !== 'ok' && <p>{messages[report.status]}</p>}
     {events.length > 0 && <>
       <h3>Tool activity &amp; evidence</h3>
       <ol>
@@ -19,11 +20,6 @@ function Result({ report }: { report: Report }) {
         ))}
       </ol>
     </>}
-    {answer && <>
-      <h3>Hypothesis</h3><p>{answer.hypothesis}</p>
-      <h3>Missing evidence</h3><p>{answer.missing}</p>
-      <h3>Next check</h3><p>{answer.next_check}</p>
-    </>}
   </>
 }
 
@@ -31,6 +27,7 @@ export function Diagnostics({ online, active = true }: { online: boolean; active
   const settings = useOllama(active)
   const [question, setQuestion] = useState('')
   const [askedModel, setAskedModel] = useState('')
+  const [history, setHistory] = useState<Turn[]>([])
   const [pending, setPending] = useState(false)
   const [report, setReport] = useState<Report | null>(null)
   const [failed, setFailed] = useState(false)
@@ -47,7 +44,13 @@ export function Diagnostics({ online, active = true }: { online: boolean; active
     setReport(null)
     setFailed(false)
     try {
-      setReport(await diagnose(question.trim(), model, request.signal))
+      const text = question.trim()
+      const result = await diagnose(text, model, request.signal, history)
+      setReport(result)
+      if (result.answer) {
+        const turn = { question: text, answer: result.answer.slice(0, 1200) }
+        setHistory(previous => [...previous, turn].slice(-2))
+      }
     } catch {
       setFailed(true)
     } finally {
@@ -59,9 +62,15 @@ export function Diagnostics({ online, active = true }: { online: boolean; active
   if (!active) return null
 
   return <section className="card diagnosis">
-    <h2><Sparkles aria-hidden /> Ask about this computer</h2>
-    <p>Ollama runs locally. Only topics and timestamped summaries go to the model.
-      Each question starts a new diagnosis. The first answer may take longer while the model loads.</p>
+    <h2><Sparkles aria-hidden /> Ask Ollama about this computer or another topic</h2>
+    <p>Ollama runs locally. It receives your question, up to two previous exchanges and relevant
+      system summaries. Leave out personal details, passwords and logs.</p>
+    {history.length > 0 && <button className="new-chat" disabled={pending} onClick={() => {
+      setHistory([])
+      setQuestion('')
+      setReport(null)
+      setFailed(false)
+    }}>New chat</button>}
     <ModelControls settings={settings} locked={pending} diagnostics />
     <form onSubmit={event => { event.preventDefault(); void ask() }}>
       <label htmlFor="question">Question in Romanian or English</label>
@@ -74,7 +83,7 @@ export function Diagnostics({ online, active = true }: { online: boolean; active
     </form>
     <div role="status">
       {!online && <p>Waiting for live monitoring.</p>}
-      {pending && <p>Checking local evidence and waiting for Ollama…</p>}
+      {pending && <p>Waiting for Ollama…</p>}
       {failed && <p>Could not reach diagnostics. Check local access and try again.</p>}
       {report && <><strong>Result · {askedModel}</strong><Result report={report} /></>}
     </div>

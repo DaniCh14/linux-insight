@@ -554,13 +554,7 @@ def test_ollama_preferences(client, monkeypatch):
             json={
                 "done": True,
                 "message": {
-                    "content": json.dumps(
-                        {
-                            "hypothesis": "Possible load",
-                            "missing": "Trend",
-                            "next_check": "History",
-                        }
-                    )
+                    "content": "Possible load. Review history.",
                 },
             },
         )
