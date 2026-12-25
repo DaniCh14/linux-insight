@@ -459,22 +459,20 @@ def test_diagnosis_is_private_and_independent(client, service, monkeypatch):
 
     started, release = Event(), Event()
 
-    async def fail(session, key, prompt):
+    async def fail(session, prompt):
         started.set()
         await asyncio.to_thread(release.wait, 5)
         raise RuntimeError("private")
 
-    monkeypatch.setattr(
-        "app.ai.diagnosis.import_module", lambda _: SimpleNamespace(run=fail)
-    )
+    monkeypatch.setattr("app.ai.diagnosis.provider.run", fail)
     monkeypatch.setenv("LINUX_INSIGHT_AI_ENABLED", "true")
-    monkeypatch.setenv("OPENAI_API_KEY", "synthetic")
+
     monkeypatch.setattr("app.api.main.HOST", "testclient")
     monkeypatch.setattr("app.api.main.dashboard_owner", lambda *_: False)
     chat = "/api/v1/chat"
     headers = ORIGIN | {"Content-Type": "text/plain"}
 
-    def ask(content='{"question":"CPU"}'):
+    def ask(content='{"question":"RAM"}'):
         return client.post(chat, headers=headers, content=content)
 
     assert client.post(chat).status_code == 403
@@ -500,9 +498,8 @@ def test_diagnosis_is_private_and_independent(client, service, monkeypatch):
             assert not pending.done()
         finally:
             release.set()
-        assert pending.result().json() == {
-            "status": "failed",
-            "events": [],
-            "answer": None,
-        }
+        report = pending.result().json()
+        assert report["status"] == "failed" and report["answer"] is None
+        assert report["events"][0]["name"] == "get_memory_info"
+        assert "private" not in str(report)
         assert client.get(HEALTH).status_code == 200

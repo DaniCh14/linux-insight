@@ -19,7 +19,7 @@ test('asks only on submit, lists executed tools and clears old results', async (
   vi.stubGlobal('fetch', request)
   const { rerender } = render(<Diagnostics online={false} />)
   const input = screen.getByRole('textbox')
-  const ask = screen.getByRole('button')
+  const ask = screen.getByRole('button', { name: 'Ask Ollama' })
   fireEvent.change(input, { target: { value: 'CPU and GPU' } })
   fireEvent.click(ask)
   rerender(<Diagnostics online />)

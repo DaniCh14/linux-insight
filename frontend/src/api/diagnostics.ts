@@ -3,10 +3,10 @@ import { z } from 'zod'
 export const messages = {
   ok: 'Diagnosis complete',
   disabled: 'AI is off. Enable optional diagnostics in the backend to ask a question.',
-  unconfigured: 'Check the optional AI installation and backend API key.',
+  unconfigured: 'Check the local model with ollama list and verify the backend Ollama settings.',
   unsupported: 'No supported topic detected. Try CPU, RAM, disk, network or services.',
   busy: 'Another diagnosis is running. Try again shortly.',
-  failed: 'AI unavailable. Local monitoring continues.',
+  failed: 'Ollama could not answer. Check that it is running locally. Monitoring continues.',
   partial: 'Incomplete evidence. Check missing sources in the dashboard.',
   budget: 'Request limit reached. Only partial results are available.',
 }
@@ -31,7 +31,7 @@ export async function diagnose(question: string, signal: AbortSignal) {
     method: 'POST',
     redirect: 'error',
     body: JSON.stringify({ question }),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(35000)]),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(95000)]),
   })
   if (!response.ok) throw new Error('Request rejected')
   return schema.parse(await response.json())

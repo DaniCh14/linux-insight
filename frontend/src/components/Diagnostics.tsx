@@ -50,18 +50,18 @@ export function Diagnostics({ online }: { online: boolean }) {
 
   return <section className="card diagnosis">
     <h2>Ask about this computer</h2>
-    <p>When enabled, each question sends topics and timestamped summaries to OpenAI and may incur costs.
-      Your wording stays local. Leave out personal information. Each question starts a new diagnosis.</p>
+    <p>Ollama runs locally. Only topics and timestamped summaries go to the model.
+      Each question starts a new diagnosis. The first answer may take longer while the model loads.</p>
     <form onSubmit={event => { event.preventDefault(); void ask() }}>
       <label htmlFor="question">Question in Romanian or English</label>
       <input id="question" maxLength={400} value={question} disabled={pending}
         placeholder="De ce merge lent laptopul?"
         onChange={event => { setQuestion(event.target.value); setReport(null); setFailed(false) }} />
-      <button disabled={!online || pending || !question.trim()}>Ask AI</button>
+      <button disabled={!online || pending || !question.trim()}>Ask Ollama</button>
     </form>
     <div role="status">
       {!online && <p>Waiting for live monitoring.</p>}
-      {pending && <p>Checking available evidence…</p>}
+      {pending && <p>Checking local evidence and waiting for Ollama…</p>}
       {failed && <p>Could not reach diagnostics. Check local access and try again.</p>}
       {report && <Result report={report} />}
     </div>

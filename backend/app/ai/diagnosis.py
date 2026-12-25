@@ -1,11 +1,11 @@
 import asyncio
 import json
 import os
-from importlib import import_module
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.ai import provider
 from app.ai.evidence import intent, read
 from app.services.metrics import MetricsService
 
@@ -21,12 +21,6 @@ class Event(BaseModel):
     evidence: str = ""
 
 
-class Answer(BaseModel):
-    hypothesis: str
-    missing: str
-    next_check: str
-
-
 class Report(BaseModel):
     status: Literal[
         "disabled",
@@ -39,7 +33,7 @@ class Report(BaseModel):
         "ok",
     ]
     events: list[Event] = []
-    answer: Answer | None = None
+    answer: provider.Answer | None = None
 
 
 def format_evidence(data: dict) -> str:
@@ -113,16 +107,20 @@ async def diagnose(service: MetricsService, question: Question) -> Report:
     topics, prompt = intent(question.question)
     if not topics:
         return Report(status="unsupported")
-    key = os.getenv("OPENAI_API_KEY", "").strip()
-    if not key:
-        return Report(status="unconfigured")
     session = Session(service, topics)
     try:
-        async with asyncio.timeout(30):
-            provider = await asyncio.to_thread(import_module, "app.ai.provider")
-            answer = await provider.run(session, key, prompt)
-    except ImportError:
-        return Report(status="unconfigured")
+        async with asyncio.timeout(90):
+            observations = []
+            for name in topics:
+                summary = await session.invoke(name, "{}")
+                observations.append(f"{name}: {summary}")
+            if not session.cache:
+                return Report(status="partial", events=session.events)
+            answer = await provider.run(
+                session.before_request, "\n".join([prompt, *observations])
+            )
+    except provider.ConfigurationError:
+        return Report(status="unconfigured", events=session.events)
     except Exception:  # noqa: BLE001 - never expose source or provider errors
         return Report(
             status="budget" if session.exhausted else "failed", events=session.events
@@ -130,6 +128,4 @@ async def diagnose(service: MetricsService, question: Question) -> Report:
     status = "ok" if set(topics) == session.cache.keys() else "partial"
     if session.exhausted:
         status = "budget"
-    return Report(
-        status=status, events=session.events, answer=answer if session.cache else None
-    )
+    return Report(status=status, events=session.events, answer=answer)

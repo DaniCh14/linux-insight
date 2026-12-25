@@ -184,23 +184,30 @@ Run `uv run --offline --locked pytest -q tests/test_systemd.py tests/test_api.py
 
 ## Optional diagnostics
 
-The default installation runs without the Agents SDK or a provider key. For opt-in diagnosis, start the API manually from `backend/` in Bash. Supply a key only in the backend shell. Stop any previous API instance first. The backend does not read .env files.
+Diagnostics use local Ollama exclusively. Monitoring works without it. Install [Ollama](https://ollama.com/download/linux) and check `ollama list`. If needed, download the default model once with `ollama pull qwen2.5:7b`. Subsequent diagnoses need no internet or API key. Keep Ollama running locally.
+
+For a manual launch, run these commands from `backend/` after stopping any existing API instance.
 
 ```bash
-uv sync --locked --extra ai
-(
-  read -rs -p "OpenAI API key: " OPENAI_API_KEY
-  export OPENAI_API_KEY LINUX_INSIGHT_AI_ENABLED=true OPENAI_AGENTS_DISABLE_TRACING=1
-  uv run --offline --locked --extra ai python -m app.api.main
-)
+export LINUX_INSIGHT_AI_ENABLED=true
+export OLLAMA_BASE_URL=http://127.0.0.1:11434
+export OLLAMA_MODEL=qwen2.5:7b
+uv run --offline --locked python -m app.api.main
 ```
 
-Open **Diagnostics** in the [dashboard](../frontend/README.md). Submitting a supported question may incur charges. Stop the API and use the standard startup command to return to offline defaults. No paid request is needed to run the evaluations.
+For the desktop launcher, put the following in `~/.config/systemd/user/linux-insight-backend.service.d/ollama.conf` and run `systemctl --user daemon-reload`. Restart the running API with `systemctl --user restart linux-insight-backend` or open the launcher if stopped. To disable diagnostics, set the first variable to false and repeat the reload and restart.
 
-```bash
-uv run --offline --locked --extra ai pytest -q tests/test_diagnosis.py tests/test_api.py
+```ini
+[Service]
+Environment=LINUX_INSIGHT_AI_ENABLED=true
+Environment=OLLAMA_BASE_URL=http://127.0.0.1:11434
+Environment=OLLAMA_MODEL=qwen2.5:7b
 ```
 
-`POST /api/v1/chat` requires the dashboard origin and same-user socket checks. Send a text/plain JSON object such as `{"question":"Why is RAM usage high?"}`. The limit is 400 characters and 1,024 bytes for the full body. One diagnosis runs at a time for up to 30 seconds. A tool read has four seconds. The agent uses gpt-4.1-mini with tracing and automatic retries disabled. The backend limits each question to three model requests and five tool invocations, including duplicates. Partial results retain execution events even on provider failure.
+Open **Diagnostics** in the [dashboard](../frontend/README.md) and choose **Ask Ollama**. Only HTTP on 127.0.0.1 with an explicit port is accepted. Use a simple local model tag in name:version form. The backend checks /api/show for a local GGUF model before sending a structured request to /api/chat. It rejects cloud tags and remote model metadata. No automatic downloads, proxies, redirects or retries. The local Ollama installation is trusted.
 
-Local keyword matching reduces the question to language, goal and up to five supported [topics](../docs/ARCHITECTURE.md#diagnostic-path). Romanian is the fallback. Unsupported questions without a match stay local. Matching can lose nuance and does not carry context between questions. Only ask about supported topics. The provider receives timestamped summaries, including rounded percentages, rates, anonymous top-three CPU and RSS rankings, service counts, warning counts for the last hour or ranges over the last ten minutes. Rankings are independent. A missing reading is not a zero. The model receives no original question, system names, paths, command lines or journal text. No conversations are written to SQLite. Check generated advice against the local evidence.
+Run `uv run --offline --locked pytest -q tests/test_diagnosis.py tests/test_api.py` for offline evaluations with simulated responses.
+
+`POST /api/v1/chat` requires the dashboard origin and same-user socket checks. Send a text/plain JSON object such as `{"question":"Why is RAM usage high?"}`. The limit is 400 characters and 1,024 bytes for the full body. One diagnosis runs at a time for up to 90 seconds. A tool read has four seconds. The backend limits each question to three HTTP requests and five tool invocations. Partial results retain execution events even on model failure.
+
+Local keyword matching reduces the question to language, goal and up to five supported [topics](../docs/ARCHITECTURE.md#diagnostic-path). Romanian is the fallback. Unsupported questions and missing evidence skip inference. Matching can lose nuance and does not carry context between questions. Ollama receives timestamped summaries, including rounded percentages, rates, anonymous top-three CPU and RSS rankings, service counts, warning counts for the last hour or ranges over the last ten minutes. Rankings are independent. The model receives no original question, system names, paths, command lines or journal text. No conversations are written to SQLite. Check generated advice against the local evidence.

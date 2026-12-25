@@ -12,7 +12,7 @@ Linux sources -> collectors -> monitoring service -> latest snapshot
                                                       |-> diagnostic tools
 Browser question -> chat route -> single agent <-> filtered tool results
                                       |
-                                      +-> OpenAI API (opt-in)
+                                      +-> local Ollama (opt-in)
 ```
 
 | Workspace | Responsibility |
@@ -29,7 +29,7 @@ Browser question -> chat route -> single agent <-> filtered tool results
 | `scripts/` | Repeatable development and verification commands |
 | `.codex/agents/` and `.agents/skills/` | Development reviews and reusable Codex workflows |
 
-Add each directory when its first concrete file is needed. Collectors are independent of FastAPI, SQLite and the model SDK. Both API routes and diagnostic tools use the same services. The monitoring path must start without loading AI credentials or requiring network access.
+Add each directory when its first concrete file is needed. Collectors are independent of FastAPI, SQLite and Ollama. Both API routes and diagnostic tools use the same services. The monitoring path must start without loading AI credentials or requiring network access.
 
 ## Sampling and transport
 
@@ -70,7 +70,7 @@ Store aggregates in SQLite under the user's local data directory, outside the ch
 
 ## Diagnostic path
 
-The [chat route](../backend/README.md#optional-diagnostics) accepts one question per diagnosis. A local keyword filter selects up to five relevant topics. The single OpenAI Agents SDK agent can choose only matching read-only tools from this list.
+The [chat route](../backend/README.md#optional-diagnostics) accepts one question per diagnosis. A local keyword filter selects up to five relevant topics. The diagnostic agent runs the matching read-only tools before inference. The model cannot issue commands or request additional data.
 
 - `get_cpu_usage`, `get_cpu_temperature`, `get_memory_info` and `get_gpu_stats`
 - `get_top_processes`, `get_disk_usage`, `get_network_stats` and `get_battery_info`
@@ -78,7 +78,7 @@ The [chat route](../backend/README.md#optional-diagnostics) accepts one question
 
 Every function takes an empty object. The backend checks freshness on first read and reuses the summary for the rest of the diagnosis. Only fixed intent labels, language, tool names, rounded measurements, aggregates and timestamps can originate from local inputs in the model request. Journal queries return counts and coverage flags. Keep raw log text and arbitrary command execution outside the model interface. Treat all system-sourced text as untrusted.
 
-Only a user-initiated diagnosis may contact the provider. Start with a budget of three model requests and five tool invocations per diagnosis, including retries. Enforce both budgets locally. Disable SDK trace export. Show tool names and outcomes from execution events. Return a partial diagnosis when evidence or budget runs out.
+Only a user-initiated diagnosis with evidence may contact Ollama. Check local model metadata before sending summaries for a single structured response. Enforce a ceiling of three HTTP requests and five tool invocations locally. No retries, redirects, proxy settings or cloud fallback. Show tool names and outcomes from execution events. Return a partial diagnosis when evidence or budget runs out.
 
 ## Development tooling
 

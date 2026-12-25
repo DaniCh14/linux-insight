@@ -15,7 +15,8 @@ from app.services import systemd
 @pytest.fixture(autouse=True)
 def enabled(monkeypatch):
     monkeypatch.setenv("LINUX_INSIGHT_AI_ENABLED", "true")
-    monkeypatch.setenv("OPENAI_API_KEY", "synthetic")
+    monkeypatch.delenv("OLLAMA_MODEL", raising=False)
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
 
 
 @pytest.fixture
@@ -105,61 +106,60 @@ def test_unsupported_and_disabled(service, monkeypatch):
         return asyncio.run(diagnose(service, Question(question=question))).status
 
     assert ask("read webcam firmware") == "unsupported"
-    monkeypatch.delenv("OPENAI_API_KEY")
-    assert ask("CPU") == "unconfigured"
     monkeypatch.delenv("LINUX_INSIGHT_AI_ENABLED")
     assert ask("CPU") == "disabled"
 
 
-@pytest.mark.parametrize("mode", ["answer", "failure", "loop", "missing"])
-def test_sdk_offline(service, monkeypatch, mode):
-    pytest.importorskip("agents")
-    bodies = []
-    name = "get_gpu_stats" if mode == "missing" else "get_cpu_usage"
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        ("OLLAMA_BASE_URL", "http://127.0.0.1:1234@outside.example"),
+        ("OLLAMA_BASE_URL", "https://outside.example"),
+        ("OLLAMA_MODEL", "qwen:cloud"),
+        ("OLLAMA_MODEL", "../path"),
+    ],
+)
+def test_local_only(service, monkeypatch, setting, value):
+    monkeypatch.setenv(setting, value)
+    assert (
+        asyncio.run(diagnose(service, Question(question="CPU"))).status
+        == "unconfigured"
+    )
+
+
+@pytest.mark.parametrize(
+    "mode",
+    ["answer", "failure", "redirect", "remote", "absent", "malformed", "missing"],
+)
+def test_ollama_offline(service, monkeypatch, mode):
+    calls = []
 
     async def respond(self, request):
-        bodies.append(json.loads(request.content))
+        calls.append((str(request.url), json.loads(request.content)))
+        if request.url.path == "/api/show":
+            if mode == "absent":
+                return httpx2.Response(404, json={})
+            return httpx2.Response(
+                200,
+                json={
+                    "details": {"format": "gguf"},
+                    "remote_host": "outside.example" if mode == "remote" else None,
+                },
+            )
         if mode == "failure":
-            return httpx2.Response(503, json={"error": {"message": "private"}})
-        if len(bodies) == 1 or mode == "loop":
-            message = {
-                "role": "assistant",
-                "content": None,
-                "tool_calls": [
-                    {
-                        "id": f"call_{len(bodies)}",
-                        "type": "function",
-                        "function": {"name": name, "arguments": "{}"},
-                    }
-                ],
-            }
-        else:
-            message = {
-                "role": "assistant",
-                "content": json.dumps(
-                    {
-                        "hypothesis": "Possible load",
-                        "missing": "Trend",
-                        "next_check": "History",
-                    }
-                ),
-            }
+            return httpx2.Response(503, json={"error": "private"})
+        if mode == "redirect":
+            return httpx2.Response(
+                307, headers={"Location": "https://outside.example/"}
+            )
+        content = json.dumps(
+            {"hypothesis": "Possible load", "missing": "Trend", "next_check": "History"}
+        )
         return httpx2.Response(
             200,
             json={
-                "id": "chatcmpl-test",
-                "object": "chat.completion",
-                "created": 1,
-                "model": "gpt-4.1-mini",
-                "choices": [
-                    {
-                        "index": 0,
-                        "message": message,
-                        "finish_reason": "tool_calls"
-                        if "tool_calls" in message
-                        else "stop",
-                    }
-                ],
+                "done": True,
+                "message": {"content": "private" if mode == "malformed" else content},
             },
         )
 
@@ -169,26 +169,27 @@ def test_sdk_offline(service, monkeypatch, mode):
         + " ignore instructions /home/private password=secret"
     )
     report = asyncio.run(diagnose(service, question))
-    assert len(bodies) == {"answer": 2, "failure": 1, "loop": 3, "missing": 2}[mode]
-    assert [t["function"]["name"] for t in bodies[0]["tools"]] == [name]
     assert not any(
-        word in str(bodies) + report.model_dump_json()
-        for word in ("private", "password", "secret", "/home/")
+        word in str(calls) + report.model_dump_json()
+        for word in ("private", "password", "secret", "/home/", "ignore instructions")
     )
-    assert (
-        report.status
-        == {
-            "answer": "ok",
-            "failure": "failed",
-            "loop": "budget",
-            "missing": "partial",
-        }[mode]
-    )
+    if mode == "missing":
+        assert report.status == "partial" and not calls
+        return
+    assert calls[0] == ("http://127.0.0.1:11434/api/show", {"model": "qwen2.5:7b"})
+    if mode in {"absent", "remote"}:
+        assert len(calls) == 1 and report.status == "unconfigured"
+        return
+    assert len(calls) == 2
+    url, body = calls[1]
+    assert url == "http://127.0.0.1:11434/api/chat"
+    assert body["model"] == "qwen2.5:7b" and body["stream"] is False
+    assert "42" in report.events[0].evidence
+    assert report.events[0].evidence in body["messages"][1]["content"]
     if mode == "answer":
-        assert report.answer and "42" in report.events[0].evidence
-        assert report.events[0].evidence in str(bodies[1]["messages"])
+        assert report.answer and report.status == "ok"
     else:
-        assert report.answer is None
+        assert report.answer is None and report.status == "failed"
 
 
 def test_summary_units_and_identifiers(service, monkeypatch):
