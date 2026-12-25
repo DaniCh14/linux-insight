@@ -2,7 +2,8 @@ import { z } from 'zod'
 
 export const messages = {
   ok: 'Diagnosis complete',
-  disabled: 'AI is off. Enable optional diagnostics in the backend to ask a question.',
+  disabled: 'AI is off. Turn on Enable AI to ask a question.',
+  changed: 'The model changed in another view. Refresh models before asking again.',
   unconfigured: 'Check the local model with ollama list and verify the backend Ollama settings.',
   unsupported: 'No supported topic detected. Try CPU, RAM, disk, network or services.',
   busy: 'Another diagnosis is running. Try again shortly.',
@@ -26,13 +27,37 @@ const schema = z.object({
 })
 export type Report = z.infer<typeof schema>
 
-export async function diagnose(question: string, signal: AbortSignal) {
+export async function diagnose(question: string, model: string, signal: AbortSignal) {
   const response = await fetch('http://127.0.0.1:8000/api/v1/chat', {
     method: 'POST',
     redirect: 'error',
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, model }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(95000)]),
   })
   if (!response.ok) throw new Error('Request rejected')
   return schema.parse(await response.json())
+}
+
+const settings = z.object({
+  enabled: z.boolean(),
+  model: z.string().max(192),
+  models: z.array(z.string().max(192)).max(256),
+  status: z.enum(['off', 'ready', 'tested', 'missing', 'offline', 'incompatible', 'save_failed']),
+})
+
+export type AIState = z.infer<typeof settings>
+export type AICommand =
+  | { action: 'read' | 'refresh' | 'test' }
+  | { action: 'enable'; enabled: boolean }
+  | { action: 'select'; model: string }
+
+export async function aiSettings(command: AICommand, signal: AbortSignal) {
+  const response = await fetch('http://127.0.0.1:8000/api/v1/ai/settings', {
+    method: 'POST',
+    redirect: 'error',
+    body: JSON.stringify(command),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(16000)]),
+  })
+  if (!response.ok) throw new Error('Settings unavailable')
+  return settings.parse(await response.json())
 }

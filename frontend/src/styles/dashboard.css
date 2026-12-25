@@ -912,3 +912,45 @@ footer time {
 .diagnosis code {
   color: var(--mint);
 }
+
+.ai-settings {
+  grid-column: 1 / -1;
+}
+.model-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.model-controls label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: auto;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+.model-controls select {
+  max-width: 300px;
+}
+.model-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.model-actions button {
+  background: var(--hover);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 6px 10px;
+}
+.model-controls p {
+  width: 100%;
+  color: var(--muted);
+  margin: 0;
+}

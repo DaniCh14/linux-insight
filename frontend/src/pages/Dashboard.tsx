@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { SlidersHorizontal, GripVertical, ArrowUp, ArrowDown } from 'lucide-react'
 import { Diagnostics } from '../components/Diagnostics'
+import { AISettings } from '../components/AISettings'
 import { ResourceCard, resources, Traffic, type Resource } from '../components/Metrics'
 import { Processes, FirefoxTabs } from '../components/Processes'
 import { BootTime, Hardware, Drives, systemSummary } from '../components/Hardware'
@@ -113,6 +114,7 @@ export function Dashboard() {
         )}
         {page === 'Settings' && (
           <div className="settings">
+            <AISettings />
             <section className="card">
               <h2>
                 <SlidersHorizontal /> Display Preferences

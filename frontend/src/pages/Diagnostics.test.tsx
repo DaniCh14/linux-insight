@@ -1,6 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { Diagnostics } from '../components/Diagnostics'
+
+import { AISettings } from '../components/AISettings'
+
+const defaults = { enabled: true, model: 'qwen:7b', models: ['qwen:7b'], status: 'ready' }
 
 afterEach(() => {
   cleanup()
@@ -8,7 +12,7 @@ afterEach(() => {
 })
 
 test('asks only on submit, lists executed tools and clears old results', async () => {
-  const request = vi.fn().mockResolvedValueOnce(Response.json({
+  const request = vi.fn().mockResolvedValueOnce(Response.json(defaults)).mockResolvedValueOnce(Response.json({
     status: 'partial',
     events: [
       { name: 'get_cpu_usage', outcome: 'ok', evidence: '12:00 UTC 42%' },
@@ -18,19 +22,66 @@ test('asks only on submit, lists executed tools and clears old results', async (
   })).mockRejectedValueOnce(new Error())
   vi.stubGlobal('fetch', request)
   const { rerender } = render(<Diagnostics online={false} />)
+  await screen.findByText('qwen:7b')
   const input = screen.getByRole('textbox')
   const ask = screen.getByRole('button', { name: 'Ask Ollama' })
   fireEvent.change(input, { target: { value: 'CPU and GPU' } })
   fireEvent.click(ask)
   rerender(<Diagnostics online />)
-  expect(request).not.toHaveBeenCalled()
+  expect(request).toHaveBeenCalledTimes(1)
   fireEvent.click(ask)
   await screen.findByText('get_cpu_usage')
   screen.getByText('12:00 UTC 42%')
   screen.getByText(/· unavailable/)
   screen.getByText('Review history')
-  expect(request.mock.calls[0]![1].body).toBe('{"question":"CPU and GPU"}')
+  expect(request.mock.calls[1]![1].body).toBe('{"question":"CPU and GPU","model":"qwen:7b"}')
   fireEvent.click(ask)
   await screen.findByText(/Could not reach/)
   expect(screen.queryByText('Review history')).toBeNull()
+})
+
+test('discovers and tests models, then reuses saved preferences on Diagnostics', async () => {
+  let saved = { ...defaults }
+  const request = vi.fn(async (_url, init) => {
+    const command = JSON.parse(init.body)
+    if (command.action === 'refresh') saved.models = [...saved.models, 'qwen:3b']
+    if (command.action === 'enable') saved.enabled = command.enabled
+    if (command.action === 'select') saved = { ...saved, model: command.model }
+    return Response.json({ ...saved, status: !saved.enabled ? 'off' : command.action === 'test' ? 'tested' : 'ready' })
+  })
+  vi.stubGlobal('fetch', request)
+  const { unmount } = render(<AISettings />)
+  await screen.findByText('qwen:7b')
+  fireEvent.click(screen.getByText('Refresh models'))
+  await screen.findByText('qwen:3b')
+  fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'qwen:3b' } })
+  await screen.findByText('Saved for future questions.')
+  fireEvent.click(screen.getByText('Test connection'))
+  await screen.findByText(/Connection successful/)
+  expect(request.mock.calls.map(call => JSON.parse(call[1].body).action)).toEqual(['read', 'refresh', 'select', 'test'])
+  unmount()
+  render(<Diagnostics online />)
+  await screen.findByText('qwen:3b')
+  expect((screen.getByLabelText('Model') as HTMLSelectElement).value).toBe('qwen:3b')
+  const ask = screen.getByText('Ask Ollama') as HTMLButtonElement
+  expect(ask.disabled).toBe(false)
+  fireEvent.click(screen.getByLabelText('Enable AI'))
+  await screen.findByText(/AI is off/)
+  expect(ask.disabled).toBe(true)
+  fireEvent.click(screen.getByLabelText('Enable AI'))
+  await waitFor(() => expect(ask.disabled).toBe(false))
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '  ' } })
+  expect(ask.disabled).toBe(true)
+  screen.getByText(/Type a question to enable/)
+})
+
+test('keeps questions blocked when Ollama is unreachable or the model is missing', async () => {
+  const request = vi.fn().mockResolvedValueOnce(Response.json({ ...defaults, models: [], status: 'offline' }))
+    .mockResolvedValueOnce(Response.json({ ...defaults, models: [], status: 'missing' }))
+  vi.stubGlobal('fetch', request)
+  render(<Diagnostics online />)
+  await screen.findByText(/Cannot reach Ollama/)
+  fireEvent.click(screen.getByText('Refresh models'))
+  await screen.findByText(/No local models found/)
+  expect((screen.getByText('Ask Ollama') as HTMLButtonElement).disabled).toBe(true)
 })
