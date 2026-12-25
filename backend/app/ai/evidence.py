@@ -4,6 +4,7 @@ import asyncio
 import re
 import unicodedata
 from datetime import UTC, datetime
+from typing import NamedTuple
 
 from app.services import systemd
 from app.services.history import usage
@@ -24,7 +25,58 @@ TOPICS = {
 }
 
 
-def intent(question: str) -> tuple[list[str], str, float]:
+class Intent(NamedTuple):
+    topics: list[str]
+    prompt: str
+    temperature: float
+    explanation: bool = False
+
+
+def model_latency(words: set[str]) -> bool:
+    model = words.intersection(
+        {"ollama", "qwen", "model", "modelul", "modelului", "llm", "chatbot"}
+    )
+    request = words.intersection(
+        {
+            "intrebare",
+            "intrebarea",
+            "raspuns",
+            "raspunsul",
+            "raspunde",
+            "question",
+            "answer",
+            "request",
+            "prompt",
+            "response",
+            "reply",
+        }
+    )
+    first = words.intersection({"first", "initial", "prima", "primul"})
+    timing = words.intersection(
+        {
+            "slow",
+            "slower",
+            "faster",
+            "latency",
+            "delay",
+            "longer",
+            "loading",
+            "load",
+            "lent",
+            "lenta",
+            "incet",
+            "rapid",
+            "dureaza",
+            "timp",
+            "intarziere",
+            "incarca",
+            "greu",
+        }
+    )
+    return bool(timing and (model or (request and first)))
+
+
+def intent(question: str) -> Intent:
     normalized = unicodedata.normalize("NFD", question.lower())
     words = set(
         re.findall(
@@ -36,13 +88,6 @@ def intent(question: str) -> tuple[list[str], str, float]:
         {"usage", "utilizare", "load"}
     ):
         topics = [name for name in topics if name != "get_cpu_usage"]
-    if not topics and words.intersection({"slow", "lent", "incet", "lag", "blocheaza"}):
-        topics = [
-            "get_cpu_usage",
-            "get_memory_info",
-            "get_top_processes",
-            "get_performance_history",
-        ]
     language = (
         "English"
         if words.intersection(
@@ -64,6 +109,8 @@ def intent(question: str) -> tuple[list[str], str, float]:
                 "high",
                 "low",
                 "slow",
+                "first",
+                "slower",
                 "usage",
                 "running",
                 "please",
@@ -81,6 +128,30 @@ def intent(question: str) -> tuple[list[str], str, float]:
     )
     if words.intersection({"de", "ce", "cum", "care", "este", "mele", "meu", "cat"}):
         language = "Romanian"
+    if not topics and model_latency(words):
+        first = words.intersection({"first", "initial", "prima", "primul"})
+        question = (
+            "Can the first question to the model take longer than subsequent questions, and why?"
+            if first
+            else "What affects how quickly the local model answers?"
+        )
+        return Intent(
+            [],
+            f"{language}. {question}\n"
+            "Ollama loads the model into memory if it is not already resident. "
+            "Later requests can reuse it until it is unloaded. Generating longer answers "
+            "also takes time. No timing or load state was measured. "
+            "Suggest comparing two identical short requests to the same model.",
+            0.0 if "json" in words else 0.65,
+            explanation=True,
+        )
+    if not topics and words.intersection({"slow", "lent", "incet", "lag", "blocheaza"}):
+        topics = [
+            "get_cpu_usage",
+            "get_memory_info",
+            "get_top_processes",
+            "get_performance_history",
+        ]
     goal = (
         "explain possible causes"
         if words.intersection({"why", "ce", "cause", "slow", "lent"})
@@ -135,7 +206,7 @@ def intent(question: str) -> tuple[list[str], str, float]:
         ):
             goal = "explain the meaning of the observed metrics in simple terms"
             temperature = 0.65
-    return (
+    return Intent(
         topics[:5],
         f"{language}. {goal}. Topics: {', '.join(topics[:5])}",
         temperature,

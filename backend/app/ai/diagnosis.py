@@ -111,8 +111,9 @@ async def diagnose(service: MetricsService, question: Question) -> Report:
         return Report(status="disabled")
     if question.model is not None and question.model != settings.model:
         return Report(status="changed")
-    topics, prompt, temperature = intent(question.question)
-    if not topics:
+    request = intent(question.question)
+    topics = request.topics
+    if not topics and not request.explanation:
         return Report(status="unsupported")
     session = Session(service, topics)
     try:
@@ -121,13 +122,13 @@ async def diagnose(service: MetricsService, question: Question) -> Report:
             for name in topics:
                 summary = await session.invoke(name, "{}")
                 observations.append(f"{name}: {summary}")
-            if not session.cache:
+            if not session.cache and not request.explanation:
                 return Report(status="partial", events=session.events)
             answer = await provider.run(
                 session.before_request,
-                "\n".join([prompt, *observations]),
+                "\n".join([request.prompt, *observations]),
                 settings.model,
-                temperature,
+                request.temperature,
             )
     except provider.ConfigurationError:
         return Report(status="unconfigured", events=session.events)

@@ -319,3 +319,45 @@ def test_temperature_in_local_request(service, monkeypatch, question, temperatur
     )
     asyncio.run(diagnose(service, Question(question=question)))
     assert calls == [temperature]
+
+
+def test_first_model_question_preserves_meaning_without_host_metrics(
+    service, monkeypatch
+):
+    question = "prima intrebare a modelului va merge mai incet? De ce?"
+    prompts = []
+
+    async def transport(self, request):
+        if request.url.path == "/api/show":
+            return httpx2.Response(200, json={"details": {"format": "gguf"}})
+        body = json.loads(request.content)
+        prompts.append(body["messages"][1]["content"])
+        assert body["options"]["temperature"] == 0.65
+        return httpx2.Response(
+            200,
+            json={
+                "done": True,
+                "message": {
+                    "content": json.dumps(
+                        {
+                            "hypothesis": "Model loading",
+                            "missing": "Timings",
+                            "next_check": "Repeat the question",
+                        }
+                    )
+                },
+            },
+        )
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", transport)
+    report = asyncio.run(diagnose(service, Question(question=question)))
+    assert report.status == "ok" and not report.events
+    assert len(prompts) == 1 and prompts[0].startswith(
+        "Romanian. Can the first question"
+    )
+    assert "into memory" in prompts[0] and "get_cpu_usage" not in prompts[0]
+    assert intent("De ce răspunde Ollama mai încet?").explanation
+    assert intent("Why is the first response slower?").explanation
+    assert not intent("De ce merge lent laptopul?").explanation
+    assert "get_cpu_usage" in intent("De ce merge lent laptopul?").topics
+    assert intent("Cât CPU consumă Ollama?").topics[0] == "get_cpu_usage"
