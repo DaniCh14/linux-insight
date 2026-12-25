@@ -15,6 +15,7 @@ from fastapi.exceptions import ResponseValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
+from app.ai.diagnosis import Question, Report, diagnose
 from app.collectors.applications import matching_windows
 from app.collectors.media import matching_media
 from app.schemas.details import DesktopMatch
@@ -40,6 +41,7 @@ PORT = 8000
 LOCAL_HOSTS = {f"{HOST}:{PORT}", f"localhost:{PORT}"}
 
 
+CHAT = "/api/v1/chat"
 SERVICES = "/api/v1/services"
 LOGS = "/api/v1/logs"
 CONTROL = "/api/v1/services/control"
@@ -50,6 +52,7 @@ VIEWERS = {"http://127.0.0.1:5173", "http://127.0.0.1:4173"}
 
 
 def create_app() -> FastAPI:
+    diagnosis = asyncio.Lock()
     actions = Actions()
     browser = firefox_session()
     tab_lookup = asyncio.Lock()
@@ -71,7 +74,7 @@ def create_app() -> FastAPI:
             and origins[0] in VIEWERS
         )
         private_post = (
-            request.url.path in {ACTION, WINDOWS, TABS, SERVICES, LOGS, CONTROL}
+            request.url.path in {CHAT, ACTION, WINDOWS, TABS, SERVICES, LOGS, CONTROL}
             and request.method == "POST"
         )
         if (
@@ -129,6 +132,20 @@ def create_app() -> FastAPI:
         if not 0 < end - start <= 31 * 86400000:
             raise HTTPException(422, "invalid_range")
         return await service.history.page(end, start)
+
+    @app.post(CHAT)
+    async def chat(request: Request) -> Report:
+        raw = await payload(request)
+        try:
+            question = Question.model_validate_json(raw or b"")
+        except ValidationError:
+            raise HTTPException(422, "invalid_question") from None
+        if diagnosis.locked():
+            return Report(status="busy")
+        async with diagnosis:
+            if not await verified(request):
+                raise HTTPException(403, "forbidden")
+            return await diagnose(service, question)
 
     @app.post(SERVICES)
     @app.post(LOGS)

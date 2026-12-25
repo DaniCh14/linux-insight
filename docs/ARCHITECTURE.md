@@ -25,7 +25,7 @@ Browser question -> chat route -> single agent <-> filtered tool results
 | `backend/app/api/` | HTTP and WebSocket transport, validation and error mapping |
 | `backend/app/ai/` | Single diagnostic agent, function tools, prompt and privacy filters |
 | `backend/tests/` | Deterministic unit tests and Linux/API integration tests |
-| `evals/` | Scenarios for tool choice, grounded conclusions and privacy |
+| `backend/tests/test_diagnosis.py` | Scenarios for tool choice, grounded conclusions and privacy |
 | `scripts/` | Repeatable development and verification commands |
 | `.codex/agents/` and `.agents/skills/` | Development reviews and reusable Codex workflows |
 
@@ -70,13 +70,13 @@ Store aggregates in SQLite under the user's local data directory, outside the ch
 
 ## Diagnostic path
 
-The single agent selects from these read-only tools as their data sources become available.
+The [chat route](../backend/README.md#optional-diagnostics) accepts one question per diagnosis. A local keyword filter selects up to five relevant topics. The single OpenAI Agents SDK agent can choose only matching read-only tools from this list.
 
 - `get_cpu_usage`, `get_cpu_temperature`, `get_memory_info` and `get_gpu_stats`
 - `get_top_processes`, `get_disk_usage`, `get_network_stats` and `get_battery_info`
 - `get_system_logs`, `get_running_services` and `get_performance_history`
 
-The backend validates parameters, checks freshness, limits results and filters outbound fields. Prefer aggregated log categories and counts. Keep raw log text and arbitrary command execution outside the model interface. Treat all system-sourced text as untrusted.
+Every function takes an empty object. The backend checks freshness on first read and reuses the summary for the rest of the diagnosis. Only fixed intent labels, language, tool names, rounded measurements, aggregates and timestamps can originate from local inputs in the model request. Journal queries return counts and coverage flags. Keep raw log text and arbitrary command execution outside the model interface. Treat all system-sourced text as untrusted.
 
 Only a user-initiated diagnosis may contact the provider. Start with a budget of three model requests and five tool invocations per diagnosis, including retries. Enforce both budgets locally. Disable SDK trace export. Show tool names and outcomes from execution events. Return a partial diagnosis when evidence or budget runs out.
 

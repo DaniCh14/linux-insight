@@ -72,6 +72,7 @@ def test_contract(client):
         "/api/v1/history/{before}",
         "/api/v1/history/range/{start}/{end}",
         "/api/v1/services",
+        "/api/v1/chat",
         "/api/v1/services/control",
         "/api/v1/logs",
         "/api/v1/processes/stop",
@@ -450,3 +451,58 @@ def test_slow_journal_does_not_block_metrics(client, monkeypatch):
         finally:
             release.set()
         assert pending.result().json()["status"] == "timeout"
+
+
+def test_diagnosis_is_private_and_independent(client, service, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    started, release = Event(), Event()
+
+    async def fail(session, key, prompt):
+        started.set()
+        await asyncio.to_thread(release.wait, 5)
+        raise RuntimeError("private")
+
+    monkeypatch.setattr(
+        "app.ai.diagnosis.import_module", lambda _: SimpleNamespace(run=fail)
+    )
+    monkeypatch.setenv("LINUX_INSIGHT_AI_ENABLED", "true")
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic")
+    monkeypatch.setattr("app.api.main.HOST", "testclient")
+    monkeypatch.setattr("app.api.main.dashboard_owner", lambda *_: False)
+    chat = "/api/v1/chat"
+    headers = ORIGIN | {"Content-Type": "text/plain"}
+
+    def ask(content='{"question":"CPU"}'):
+        return client.post(chat, headers=headers, content=content)
+
+    assert client.post(chat).status_code == 403
+    assert ask().status_code == 403
+    assert ask("x" * 1025).status_code == 422
+    assert ask('{"question":" "}').status_code == 422
+    monkeypatch.setattr("app.api.main.dashboard_owner", lambda *_: True)
+    with (
+        ThreadPoolExecutor(max_workers=1) as pool,
+        client.websocket_connect(LIVE, headers=ORIGIN) as socket,
+    ):
+        before = socket.receive_json()
+        pending = pool.submit(ask)
+        try:
+            assert started.wait(timeout=2)
+            assert ask().json()["status"] == "busy"
+            assert client.get(METRICS).status_code == 200
+            client.portal.call(partial(service.sample, refresh_disk=False))
+            assert (
+                socket.receive_json()["cpu"]["measured_at"]
+                != before["cpu"]["measured_at"]
+            )
+            assert not pending.done()
+        finally:
+            release.set()
+        assert pending.result().json() == {
+            "status": "failed",
+            "events": [],
+            "answer": None,
+        }
+        assert client.get(HEALTH).status_code == 200

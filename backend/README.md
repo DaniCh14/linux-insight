@@ -181,3 +181,26 @@ Three reads and one action can run concurrently. Each read command has three sec
 The application runs without sudo. systemd applies the host Polkit policy and can request authentication through the desktop agent. The browser never handles credentials. If authorization is unavailable, check the desktop session and agent. A 60-second command timeout can leave a submitted job running. Reload state before deciding whether to retry. Stopping a socket-activated service may be temporary. Startup configuration stays unchanged.
 
 Run `uv run --offline --locked pytest -q tests/test_systemd.py tests/test_api.py` from this directory. The tests simulate service operations and permission failures.
+
+## Optional diagnostics
+
+The default installation runs without the Agents SDK or a provider key. For opt-in diagnosis, start the API manually from `backend/` in Bash. Supply a key only in the backend shell. Stop any previous API instance first. The backend does not read .env files.
+
+```bash
+uv sync --locked --extra ai
+(
+  read -rs -p "OpenAI API key: " OPENAI_API_KEY
+  export OPENAI_API_KEY LINUX_INSIGHT_AI_ENABLED=true OPENAI_AGENTS_DISABLE_TRACING=1
+  uv run --offline --locked --extra ai python -m app.api.main
+)
+```
+
+Open **Diagnostics** in the [dashboard](../frontend/README.md). Submitting a supported question may incur charges. Stop the API and use the standard startup command to return to offline defaults. No paid request is needed to run the evaluations.
+
+```bash
+uv run --offline --locked --extra ai pytest -q tests/test_diagnosis.py tests/test_api.py
+```
+
+`POST /api/v1/chat` requires the dashboard origin and same-user socket checks. Send a text/plain JSON object such as `{"question":"Why is RAM usage high?"}`. The limit is 400 characters and 1,024 bytes for the full body. One diagnosis runs at a time for up to 30 seconds. A tool read has four seconds. The agent uses gpt-4.1-mini with tracing and automatic retries disabled. The backend limits each question to three model requests and five tool invocations, including duplicates. Partial results retain execution events even on provider failure.
+
+Local keyword matching reduces the question to language, goal and up to five supported [topics](../docs/ARCHITECTURE.md#diagnostic-path). Romanian is the fallback. Unsupported questions without a match stay local. Matching can lose nuance and does not carry context between questions. Only ask about supported topics. The provider receives timestamped summaries, including rounded percentages, rates, anonymous top-three CPU and RSS rankings, service counts, warning counts for the last hour or ranges over the last ten minutes. Rankings are independent. A missing reading is not a zero. The model receives no original question, system names, paths, command lines or journal text. No conversations are written to SQLite. Check generated advice against the local evidence.
