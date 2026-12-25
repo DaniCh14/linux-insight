@@ -11,11 +11,12 @@ Work through one approved stage at a time. Use one branch per stage, starting fr
 - **Stage 4 — [interactive demo published](https://github.com/DaniCh14/linux-insight/releases/tag/stage-4-demo).** Shared sampling, live charts and automatic reconnection are implemented. The user stopped the performance run early. See the verification record below.
 - **Stage 5 — merged into `main` in [PR #7](https://github.com/DaniCh14/linux-insight/pull/7).** See [results and limitations](#stage-5-results).
 - **Stage 6 — merged into `main` in [PR #9](https://github.com/DaniCh14/linux-insight/pull/9).** See [results and limitations](#stage-6-results).
-- **Stage 7 — implemented locally.** See [results and limitations](#stage-7-results).
+- **Stage 7 — merged into `main` in PR #10.** See [results and limitations](#stage-7-results).
+- **Stage 8 — implemented locally.** See [results and limitations](#stage-8-results).
 
 ## Next steps
 
-Stage 8 covers conversational diagnosis and requires separate approval.
+Stage 9 covers desktop integration and requires separate approval.
 
 ## MVP 1 — Local system monitor
 
@@ -115,3 +116,10 @@ Stage 8 covers conversational diagnosis and requires separate approval.
 - **Sidebar follow-up.** Added grouped navigation, quick jump, compact mode, CPU and session alert badges and a desktop time card. The existing logo is unchanged. All 28 frontend tests, ESLint, TypeScript and the production build passed. Chromium verified keyboard navigation, collapse, light mode, disconnect and horizontal fit at 375, 820, 1024 and 1440 px. Backend code was unchanged and backend tests were not repeated.
 - **Overview sidebar fix.** Scoped collapsed width to the sidebar so the compact Firefox Tabs summary cannot shrink it. Removed the uptime ring and trailing live status icon. With a simulated extension panel at 1440 px, Firefox and Chromium restored the sidebar from 82 to 307 px. Both passed narrow layout and simulated WebSocket disconnect checks. All 29 frontend tests, lint, type checks and production build passed. Backend code was unchanged and backend tests were not repeated.
 - **CPU label.** Removed the sidebar percentage. Chromium verified the label online and offline. All 29 frontend tests, lint, type checks and build passed. Backend unchanged.
+
+### Stage 8 results
+
+- Added [optional diagnosis](../backend/README.md#optional-diagnostics) and the [Diagnostics view](../frontend/README.md#explore-the-dashboard). Monitoring stays independent of the SDK and provider. The backend filters questions locally, exposes eleven read-only tools and shows actual execution events even when the answer is incomplete.
+- Ruff checks and formatting passed. Pytest passed 121 tests with the AI extra. A clean default installation passed 117 and skipped four SDK cases. Synthetic evaluations covered topic selection, unavailable and stale evidence, injected instructions, private identifiers, cached calls, budgets and provider errors. A concurrent API test received a new WebSocket sample during a delayed provider failure.
+- ESLint, TypeScript, 30 Vitest tests and the production build passed. Vitest verified tool names, outcomes, evidence and recovery from request errors. Chromium verified live navigation, disabled AI, a 390 px viewport and disconnection using a temporary local API port because the default port was occupied.
+- No paid model calls ran. The SDK tests simulated HTTP responses. Live answer quality and provider availability remain unverified. Each question starts a new diagnosis. Keyword matching supports Romanian and English, can miss intent and limits the candidate tools to five.

@@ -1,8 +1,8 @@
 # Linux Insight
 
-Linux Insight is a local system monitor for a Linux laptop. It shows live measurements, processes and available sensors in a browser. Local history and alerts work offline. The dashboard can inspect systemd services and journal events locally. Optional conversational diagnostics are planned.
+Linux Insight is a local system monitor for a Linux laptop. It shows live measurements, processes and available sensors in a browser. Local history and alerts work offline. The dashboard can inspect systemd services and journal events locally. Optional [conversational diagnostics](backend/README.md#optional-diagnostics) are off by default.
 
-**Stage 7 — Services.** After environment setup, follow the [backend guide](backend/README.md) to start the API and the [frontend guide](frontend/README.md) to open the React dashboard in a second terminal. Explore live resource charts, storage and network rates, process rankings and hardware across nine sidebar views. Open **Services** to inspect services and recent warnings or [control Bluetooth and CUPS](backend/README.md#services-and-logs). Open **History & Alerts** to review ten-second averages and recent alerts. See [retention and alert settings](backend/README.md#local-history-and-alerts). Confirm process actions directly in the dashboard. The API checks local ownership automatically. See the [development plan](docs/PLAN.md) for verification results and later stages.
+**Stage 8 — Conversational diagnosis.** After environment setup, follow the [backend guide](backend/README.md) to start the API and the [frontend guide](frontend/README.md) to open the React dashboard in a second terminal. Explore live resource charts, storage and network rates, process rankings and hardware across ten sidebar views. Open **Diagnostics** to ask a question in Romanian or English and review tool activity. Open **Services** to inspect services and recent warnings or [control Bluetooth and CUPS](backend/README.md#services-and-logs). Open **History & Alerts** to review ten-second averages and recent alerts. See [retention and alert settings](backend/README.md#local-history-and-alerts). Confirm process actions directly in the dashboard. The API checks local ownership automatically. See the [development plan](docs/PLAN.md) for verification results and later stages.
 
 ## Open from the desktop
 
@@ -33,7 +33,7 @@ node --version
 npm --version
 ```
 
-The [configuration example](.env.example) describes planned defaults. The collectors work offline. The optional Intel Vulkan heap reading uses a locally installed vulkaninfo. Future credentials belong in the backend environment only.
+The [configuration example](.env.example) describes defaults. The collectors work offline. The optional Intel Vulkan heap reading uses a locally installed vulkaninfo. Provider credentials belong in the backend environment only.
 
 ## Navigate the project
 
