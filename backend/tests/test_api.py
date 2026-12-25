@@ -73,6 +73,7 @@ def test_contract(client):
         "/api/v1/history/range/{start}/{end}",
         "/api/v1/services",
         "/api/v1/chat",
+        "/api/v1/ai/settings",
         "/api/v1/services/control",
         "/api/v1/logs",
         "/api/v1/processes/stop",
@@ -459,7 +460,7 @@ def test_diagnosis_is_private_and_independent(client, service, monkeypatch):
 
     started, release = Event(), Event()
 
-    async def fail(session, prompt):
+    async def fail(session, prompt, model, temperature):
         started.set()
         await asyncio.to_thread(release.wait, 5)
         raise RuntimeError("private")
@@ -503,3 +504,109 @@ def test_diagnosis_is_private_and_independent(client, service, monkeypatch):
         assert report["events"][0]["name"] == "get_memory_info"
         assert "private" not in str(report)
         assert client.get(HEALTH).status_code == 200
+
+
+def test_ollama_preferences(client, monkeypatch):
+    import json
+
+    import httpx2
+
+    from app.ai import preferences
+
+    endpoint = "/api/v1/ai/settings"
+    requests = []
+    installed = [
+        "qwen2.5:7b",
+        "qwen2.5:3b",
+        "bad:cloud",
+        "../bad:latest",
+        "remote:latest",
+    ]
+
+    async def transport(self, request):
+        requests.append(request.url.path)
+        assert request.url.host == "127.0.0.1"
+        if request.url.path == "/api/tags":
+            return httpx2.Response(
+                200,
+                json={
+                    "models": [
+                        {
+                            "name": name,
+                            "details": {"format": "gguf"},
+                            "remote_host": "external"
+                            if name.startswith("remote")
+                            else None,
+                        }
+                        for name in installed
+                    ]
+                },
+            )
+        if request.url.path == "/api/show":
+            return httpx2.Response(
+                200,
+                json={"details": {"format": "gguf"}, "capabilities": ["completion"]},
+            )
+        assert request.url.path == "/api/chat"
+        assert json.loads(request.content)["model"] == "qwen2.5:3b"
+        return httpx2.Response(
+            200,
+            json={
+                "done": True,
+                "message": {
+                    "content": json.dumps(
+                        {
+                            "hypothesis": "Possible load",
+                            "missing": "Trend",
+                            "next_check": "History",
+                        }
+                    )
+                },
+            },
+        )
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", transport)
+    monkeypatch.setattr("app.api.main.HOST", "testclient")
+    monkeypatch.setattr("app.api.main.dashboard_owner", lambda *_: False)
+    monkeypatch.setenv("LINUX_INSIGHT_AI_ENABLED", "false")
+    monkeypatch.delenv("OLLAMA_MODEL", raising=False)
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    headers = ORIGIN | {"Content-Type": "text/plain"}
+
+    def post(action, **fields):
+        return client.post(
+            endpoint, headers=headers, content=json.dumps({"action": action, **fields})
+        )
+
+    assert client.post(endpoint).status_code == 403
+    assert post("read").status_code == 403
+    monkeypatch.setattr("app.api.main.dashboard_owner", lambda *_: True)
+    assert post("enable", enabled="true").status_code == 422
+    assert post("select", model="bad:cloud").status_code == 422
+    assert post("read").json()["status"] == "off"
+    assert not requests
+    assert post("enable", enabled=True).json()["models"] == ["qwen2.5:3b", "qwen2.5:7b"]
+    assert post("select", model="absent:latest").json()["status"] == "missing"
+    assert preferences.load().model == "qwen2.5:7b"
+    assert post("select", model="qwen2.5:3b").json()["status"] == "ready"
+    assert post("read").json()["model"] == "qwen2.5:3b"
+    assert post("test").json()["status"] == "tested"
+    assert requests[-1] == "/api/show" and "/api/chat" not in requests
+
+    def ask(model):
+        return client.post(
+            "/api/v1/chat",
+            headers=headers,
+            content=json.dumps({"question": "RAM", "model": model}),
+        ).json()
+
+    assert ask("qwen2.5:7b")["status"] == "changed"
+    assert ask("qwen2.5:3b")["status"] == "ok"
+    installed.clear()
+    assert post("refresh").json()["status"] == "missing"
+    assert post("enable", enabled=False).json()["status"] == "off"
+    assert ask("qwen2.5:3b")["status"] == "disabled"
+    assert json.loads(preferences.path().read_text()) == {
+        "enabled": False,
+        "model": "qwen2.5:3b",
+    }

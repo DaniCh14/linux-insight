@@ -18,13 +18,13 @@ TOPICS = {
     "get_disk_usage": "disk disc discul ssd storage spatiu filesystem",
     "get_network_stats": "network traffic internet retea reteaua trafic wifi",
     "get_battery_info": "battery baterie bateria charge autonomy autonomie",
-    "get_system_logs": "warnings errors erori avertismente journal jurnal logs loguri",
+    "get_system_logs": "warnings errors erori avertismente journal jurnal log logs loguri",
     "get_running_services": "services service servicii serviciile systemd",
     "get_performance_history": "history istoric trend recent earlier recentul evolutie",
 }
 
 
-def intent(question: str) -> tuple[list[str], str]:
+def intent(question: str) -> tuple[list[str], str, float]:
     normalized = unicodedata.normalize("NFD", question.lower())
     words = set(
         re.findall(
@@ -48,6 +48,10 @@ def intent(question: str) -> tuple[list[str], str]:
         if words.intersection(
             [
                 "why",
+                "explain",
+                "ideas",
+                "creative",
+                "chat",
                 "how",
                 "what",
                 "which",
@@ -82,7 +86,60 @@ def intent(question: str) -> tuple[list[str], str]:
         if words.intersection({"why", "ce", "cause", "slow", "lent"})
         else "assess current state"
     )
-    return topics[:5], f"{language}. {goal}. Topics: {', '.join(topics[:5])}"
+    # Explicit technical requests take precedence over conversational wording.
+    technical = "get_system_logs" in topics or words.intersection(
+        {
+            "json",
+            "log",
+            "loguri",
+            "logs",
+            "monitor",
+            "monitoring",
+            "monitorizare",
+            "monitorizeaza",
+            "command",
+            "commands",
+            "comanda",
+            "comenzi",
+            "shell",
+            "terminal",
+            "bash",
+        }
+    )
+    temperature = 0.0
+    if not technical:
+        if words.intersection(
+            {
+                "brainstorm",
+                "brainstorming",
+                "ideas",
+                "idei",
+                "creative",
+                "creativ",
+                "creativitate",
+            }
+        ):
+            goal = "suggest alternative read-only checks based on the evidence"
+            temperature = 0.9
+        elif words.intersection(
+            {
+                "explain",
+                "explanation",
+                "explica",
+                "explicatii",
+                "explicatie",
+                "chat",
+                "discutam",
+                "talk",
+            }
+        ):
+            goal = "explain the meaning of the observed metrics in simple terms"
+            temperature = 0.65
+    return (
+        topics[:5],
+        f"{language}. {goal}. Topics: {', '.join(topics[:5])}",
+        temperature,
+    )
 
 
 def summarize(name, value):

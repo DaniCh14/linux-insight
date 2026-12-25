@@ -1,17 +1,17 @@
 import asyncio
 import json
-import os
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.ai import provider
+from app.ai import preferences, provider
 from app.ai.evidence import intent, read
 from app.services.metrics import MetricsService
 
 
 class Question(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    model: str | None = Field(default=None, max_length=192)
     question: str = Field(min_length=1, max_length=400)
 
 
@@ -24,6 +24,7 @@ class Event(BaseModel):
 class Report(BaseModel):
     status: Literal[
         "disabled",
+        "changed",
         "unconfigured",
         "unsupported",
         "busy",
@@ -102,9 +103,15 @@ class Session:
 
 
 async def diagnose(service: MetricsService, question: Question) -> Report:
-    if os.getenv("LINUX_INSIGHT_AI_ENABLED") != "true":
+    try:
+        settings = await asyncio.to_thread(preferences.load)
+    except (OSError, ValueError):
+        return Report(status="unconfigured")
+    if not settings.enabled:
         return Report(status="disabled")
-    topics, prompt = intent(question.question)
+    if question.model is not None and question.model != settings.model:
+        return Report(status="changed")
+    topics, prompt, temperature = intent(question.question)
     if not topics:
         return Report(status="unsupported")
     session = Session(service, topics)
@@ -117,7 +124,10 @@ async def diagnose(service: MetricsService, question: Question) -> Report:
             if not session.cache:
                 return Report(status="partial", events=session.events)
             answer = await provider.run(
-                session.before_request, "\n".join([prompt, *observations])
+                session.before_request,
+                "\n".join([prompt, *observations]),
+                settings.model,
+                temperature,
             )
     except provider.ConfigurationError:
         return Report(status="unconfigured", events=session.events)

@@ -267,3 +267,55 @@ def test_summary_units_and_identifiers(service, monkeypatch):
             assert expected in result and "private" not in result
 
     asyncio.run(exercise())
+
+
+def test_ollama_unreachable_and_failed_save(monkeypatch):
+    from app.ai import preferences
+
+    async def failed(self, request):
+        raise httpx2.ConnectError("private")
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", failed)
+    state = asyncio.run(preferences.update(preferences.Command(action="test")))
+    assert state.status == "offline" and state.enabled
+
+    def reject(settings):
+        raise OSError("private")
+
+    monkeypatch.setattr(preferences, "save", reject)
+    state = asyncio.run(
+        preferences.update(preferences.Command(action="enable", enabled=False))
+    )
+    assert state.status == "save_failed" and state.enabled
+    assert "private" not in state.model_dump_json()
+
+
+@pytest.mark.parametrize(
+    ("question", "temperature"),
+    [
+        ("CPU", 0.0),
+        ("Explain CPU in JSON", 0.0),
+        ("Explică logurile CPU din jurnal", 0.0),
+        ("Idei de comenzi Linux pentru CPU", 0.0),
+        ("Brainstorm CPU monitoring", 0.0),
+        ("Explică-mi CPU", 0.65),
+        ("Chat about CPU", 0.65),
+        ("Idei pentru CPU", 0.9),
+        ("Brainstorm CPU checks", 0.9),
+    ],
+)
+def test_temperature_in_local_request(service, monkeypatch, question, temperature):
+    calls = []
+
+    async def transport(self, request):
+        if request.url.path == "/api/show":
+            return httpx2.Response(200, json={"details": {"format": "gguf"}})
+        calls.append(json.loads(request.content)["options"]["temperature"])
+        return httpx2.Response(503, json={})
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", transport)
+    monkeypatch.setattr(
+        systemd, "execute", lambda _: systemd.Result(status="unavailable")
+    )
+    asyncio.run(diagnose(service, Question(question=question)))
+    assert calls == [temperature]

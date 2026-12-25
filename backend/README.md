@@ -186,7 +186,7 @@ Run `uv run --offline --locked pytest -q tests/test_systemd.py tests/test_api.py
 
 Diagnostics use local Ollama exclusively. Monitoring works without it. Install [Ollama](https://ollama.com/download/linux) and check `ollama list`. If needed, download the default model once with `ollama pull qwen2.5:7b`. Subsequent diagnoses need no internet or API key. Keep Ollama running locally.
 
-For a manual launch, run these commands from `backend/` after stopping any existing API instance.
+Select **Settings → AI Settings → Enable AI** to opt in and choose an installed model. The environment supplies initial defaults. For a manual launch with AI enabled, run these commands from `backend/` after stopping any existing API instance.
 
 ```bash
 export LINUX_INSIGHT_AI_ENABLED=true
@@ -195,7 +195,7 @@ export OLLAMA_MODEL=qwen2.5:7b
 uv run --offline --locked python -m app.api.main
 ```
 
-For the desktop launcher, put the following in `~/.config/systemd/user/linux-insight-backend.service.d/ollama.conf` and run `systemctl --user daemon-reload`. Restart the running API with `systemctl --user restart linux-insight-backend` or open the launcher if stopped. To disable diagnostics, set the first variable to false and repeat the reload and restart.
+For the desktop launcher, put the following in `~/.config/systemd/user/linux-insight-backend.service.d/ollama.conf` and run `systemctl --user daemon-reload`. Restart the running API with `systemctl --user restart linux-insight-backend` or open the launcher if stopped. After a dashboard change, the saved preferences take precedence over the enable flag and model defaults. Use **Enable AI** to switch off without restarting.
 
 ```ini
 [Service]
@@ -204,7 +204,11 @@ Environment=OLLAMA_BASE_URL=http://127.0.0.1:11434
 Environment=OLLAMA_MODEL=qwen2.5:7b
 ```
 
-Open **Diagnostics** in the [dashboard](../frontend/README.md) and choose **Ask Ollama**. Only HTTP on 127.0.0.1 with an explicit port is accepted. Use a simple local model tag in name:version form. The backend checks /api/show for a local GGUF model before sending a structured request to /api/chat. It rejects cloud tags and remote model metadata. No automatic downloads, proxies, redirects or retries. The local Ollama installation is trusted.
+Open **Diagnostics** in the [dashboard](../frontend/README.md) and choose **Ask Ollama**. Only HTTP on 127.0.0.1 with an explicit port is accepted. Use a local model tag in name:version or namespace/name:version form. The backend checks /api/show for a local GGUF model before sending a structured request to /api/chat. It rejects cloud tags and remote model metadata. No automatic downloads, proxies, redirects or retries. The local Ollama installation is trusted.
+
+`POST /api/v1/ai/settings` accepts a text/plain JSON body from the verified dashboard. The supported actions are `read`, `refresh`, `test`, `enable` (with a boolean `enabled`) and `select` (with a string `model`). With AI enabled, opening either view reads up to 256 distinct local model tags via `/api/tags`. Refresh and test are explicit metadata requests even when AI is off. Test and selection also check the installed model via `/api/show`. No generation occurs during these operations. The backend atomically saves only the switch and model to `$XDG_CONFIG_HOME/linux-insight/ollama.json` (default `~/.config/linux-insight/ollama.json`). The chat request can include the expected model name to detect a stale selection.
+
+The backend sets `options.temperature` per question. Monitoring, explicit JSON, logs and Linux command topics use 0.0 and take precedence over other wording. Explicit chat or explanation keywords use 0.65. Creative or brainstorming keywords use 0.9. These styles apply only to supported diagnostic topics. All answers retain the structured schema and the tools remain read-only.
 
 Run `uv run --offline --locked pytest -q tests/test_diagnosis.py tests/test_api.py` for offline evaluations with simulated responses.
 
