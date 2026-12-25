@@ -197,7 +197,7 @@ export function Dashboard() {
         )}
         {page === 'History & Alerts' && <History />}
         {page === 'Services' && <Services online={state === 'fresh'} />}
-        {page === 'Diagnostics' && <Diagnostics online={state === 'fresh'} />}
+        <Diagnostics active={page === 'Diagnostics'} online={state === 'fresh'} />
         {data && page !== 'Diagnostics' && page !== 'Services' && page !== 'History & Alerts' && page !== 'Overview' && page !== 'Settings' && page !== 'Processes' && (
           <Hardware
             page={page}

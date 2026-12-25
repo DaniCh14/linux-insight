@@ -548,3 +548,45 @@ test('keeps the Overview sidebar independent of the compact Firefox summary', ()
   expect(sidebar.querySelector('.brand > svg')).toBeTruthy()
   expect(sidebar.querySelector('.brand p svg, .time-ring')).toBeNull()
 })
+
+test('keeps the question and a single pending diagnosis across CPU & RAM visits', async () => {
+  let finish!: (response: Response) => void
+  const answer = new Promise<Response>(resolve => { finish = resolve })
+  const chat = vi.fn<(signal: AbortSignal) => Promise<Response>>().mockReturnValue(answer)
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+    url.endsWith('/chat')
+      ? chat(init.signal!)
+      : Promise.resolve(Response.json({
+          enabled: true, model: 'test:3b', models: ['test:3b'], status: 'ready',
+        })),
+  )
+  render(<Dashboard />)
+  sockets[0]!.sendSample(snapshot)
+  const open = async (page: string) => {
+    fireEvent.click(screen.getByLabelText(page))
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  }
+  const input = () => screen.getByLabelText('Question in Romanian or English') as HTMLInputElement
+  const question = 'Why is RAM usage high?'
+  await open('Diagnostics')
+  fireEvent.change(input(), { target: { value: question } })
+  await open('CPU & RAM')
+  await open('Diagnostics')
+  expect(input().value).toBe(question)
+  fireEvent.click(screen.getByRole('button', { name: 'Ask Ollama' }))
+  await open('CPU & RAM')
+  expect(chat.mock.calls[0]![0].aborted).toBe(false)
+  await open('Diagnostics')
+  screen.getByText(/waiting for Ollama/)
+  await open('CPU & RAM')
+  await act(async () => {
+    finish(Response.json({
+      status: 'ok', events: [],
+      answer: { hypothesis: 'Memory pressure', missing: 'Trend', next_check: 'Review history' },
+    }))
+  })
+  await open('Diagnostics')
+  expect(input().value).toBe(question)
+  screen.getByText('Memory pressure')
+  expect(chat).toHaveBeenCalledTimes(1)
+})

@@ -27,8 +27,8 @@ function Result({ report }: { report: Report }) {
   </>
 }
 
-export function Diagnostics({ online }: { online: boolean }) {
-  const settings = useOllama()
+export function Diagnostics({ online, active = true }: { online: boolean; active?: boolean }) {
+  const settings = useOllama(active)
   const [question, setQuestion] = useState('De ce merge lent laptopul?')
   const [askedModel, setAskedModel] = useState('')
   const [pending, setPending] = useState(false)
@@ -54,6 +54,9 @@ export function Diagnostics({ online }: { online: boolean }) {
       setPending(false)
     }
   }
+
+  // Keep the draft and request alive for the lifetime of this dashboard tab.
+  if (!active) return null
 
   return <section className="card diagnosis">
     <h2><Sparkles aria-hidden /> Ask about this computer</h2>

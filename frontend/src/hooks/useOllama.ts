@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { aiSettings, type AICommand, type AIState } from '../api/diagnostics'
 
-export function useOllama() {
+export function useOllama(active = true) {
   const [data, setData] = useState<AIState>()
   const [action, setAction] = useState<AICommand['action'] | 'error'>('read')
   const [busy, setBusy] = useState(true)
@@ -24,12 +24,13 @@ export function useOllama() {
   }
 
   useEffect(() => {
+    if (!active) return
     const timer = window.setTimeout(() => void update({ action: 'read' }), 0)
     return () => {
       window.clearTimeout(timer)
       controller.current?.abort()
     }
-  }, [])
+  }, [active])
 
   const ready = !busy && action !== 'error' && data?.enabled &&
     (data.status === 'ready' || data.status === 'tested') && data.models.includes(data.model)
