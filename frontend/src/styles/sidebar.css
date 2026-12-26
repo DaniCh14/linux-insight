@@ -307,6 +307,24 @@
     justify-content: center;
     padding: 6px;
   }
+  /* Anchor to the rail so the scrollable navigation cannot clip the label. */
+  .sidebar-collapsed :is(nav, footer) button:hover::after,
+  .sidebar-collapsed:not(:has(:is(nav, footer) button:hover)) :is(nav, footer) button:focus-visible::after {
+    content: attr(aria-label);
+    position: absolute;
+    left: calc(100% + 8px);
+    top: var(--preview-center);
+    transform: translateY(-50%);
+    width: max-content;
+    padding: 7px 11px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--tile);
+    color: var(--label);
+    box-shadow: 0 4px 14px #0003;
+    font: 500 13px/1.35 system-ui;
+    pointer-events: none;
+  }
   .sidebar-collapsed .rail-tools {
     flex-direction: column;
   }

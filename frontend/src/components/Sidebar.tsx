@@ -53,6 +53,14 @@ type Props = Pick<MetricsState, 'data' | 'state' | 'refresh'> & {
   liveText: string
 }
 
+function positionPreview(button: HTMLButtonElement) {
+  const rail = button.closest('.sidebar-collapsed')
+  if (!rail) return
+  const { top, height } = button.getBoundingClientRect()
+  const center = top + height / 2 - rail.getBoundingClientRect().top
+  button.style.setProperty('--preview-center', center + 'px')
+}
+
 function AlertCount() {
   const { data, failed } = useHistory(10000)
   const count = data?.alerts.length
@@ -135,7 +143,21 @@ export function Sidebar({
     return () => window.removeEventListener('keydown', shortcut)
   }, [])
   return (
-    <aside className={'topbar' + (compact ? ' sidebar-collapsed' : '')}>
+    <aside
+      className={'topbar' + (compact ? ' sidebar-collapsed' : '')}
+      onMouseOver={(event) => {
+        const button = (event.target as Element).closest('button')
+        if (button) positionPreview(button)
+      }}
+      onFocus={(event) => {
+        if (event.target instanceof HTMLButtonElement) positionPreview(event.target)
+      }}
+      onScrollCapture={() => {
+        nav.current
+          ?.querySelectorAll<HTMLButtonElement>('button:hover, button:focus-visible')
+          .forEach(positionPreview)
+      }}
+    >
       <div className="brand">
         <Activity size={32} />
         <div>
@@ -190,7 +212,7 @@ export function Sidebar({
               {links.map(([name, Icon]) => (
                 <button
                   key={name}
-                  title={name}
+                  title={compact ? undefined : name}
                   aria-label={name}
                   aria-current={page === name ? 'page' : undefined}
                   onClick={() => open(name)}
@@ -211,7 +233,7 @@ export function Sidebar({
         <div className="rail-tools">
           {!match && (
             <button
-              title="Settings"
+              title={compact ? undefined : 'Settings'}
               aria-label="Settings"
               aria-current={page === 'Settings' ? 'page' : undefined}
               onClick={() => open('Settings')}
@@ -222,7 +244,7 @@ export function Sidebar({
           )}
           {state !== 'offline' && (
             <button
-              title="Refresh"
+              title={compact ? undefined : 'Refresh'}
               aria-label="Refresh"
               disabled={state === 'loading'}
               onClick={refresh}
@@ -232,7 +254,7 @@ export function Sidebar({
             </button>
           )}
           <button
-            title={light ? 'Dark theme' : 'Light theme'}
+            title={compact ? undefined : light ? 'Dark theme' : 'Light theme'}
             aria-label={light ? 'Dark theme' : 'Light theme'}
             onClick={toggleTheme}
           >

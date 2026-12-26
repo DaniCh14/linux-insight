@@ -119,6 +119,7 @@ Stage 9 covers desktop integration and requires separate approval.
 
 ### Stage 8 results
 
+- Collapsed desktop sidebar icons preview their labels on hover and keyboard focus. Chromium and Firefox verified both themes, scrolling, narrow layouts, live data and simulated disconnection. Frontend lint, TypeScript, 41 tests and production build passed. Backend checks were skipped for this UI-only change.
 - Added [optional diagnosis](../backend/README.md#optional-diagnostics) and the [Diagnostics view](../frontend/README.md#explore-the-dashboard). Monitoring stays independent of Ollama. The backend filters questions locally, exposes eleven read-only tools and shows actual execution events even when the answer is incomplete.
 - Ruff checks and formatting passed. Pytest passed 128 tests after the switch to local Ollama. Synthetic evaluations covered topic selection, unavailable and stale evidence, injected instructions, private identifiers, cached calls, budgets and provider errors. A concurrent API test received a new WebSocket sample during a delayed provider failure.
 - ESLint, TypeScript, 30 Vitest tests and the production build passed. Vitest verified tool names, outcomes, evidence and recovery from request errors. Chromium verified live navigation, disabled AI, a 390 px viewport and disconnection using a temporary local API port because the default port was occupied.

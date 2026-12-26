@@ -22,7 +22,7 @@ Measurement timestamps use UTC. The sidebar, Overview and CPU & RAM show estimat
 
 ## Explore the dashboard
 
-Use **Quick jump** (Ctrl+K or Cmd+K) to filter page names. Enter opens the first match and Escape clears the search. The arrow beside the brand collapses the desktop sidebar to icons or hides navigation on small screens. The gear opens Settings. The expanded desktop footer shows local sample time and the fraction of the day elapsed.
+Use **Quick jump** (Ctrl+K or Cmd+K) to filter page names. Enter opens the first match and Escape clears the search. The arrow beside the brand collapses the desktop sidebar to icons or hides navigation on small screens. In the collapsed desktop sidebar, hover over an icon or tab to it to see its label on the right. The gear opens Settings. The expanded desktop footer shows local sample time and the fraction of the day elapsed.
 
 While live, the sidebar alert badge reads a ten-second history range every ten seconds and shows the count of recent session events when nonzero, up to 20.
 
