@@ -46,7 +46,7 @@ class Command(BaseModel):
             self.action == "select"
         ) != (self.model is not None):
             raise ValueError("invalid settings action")
-        if self.model not in (None, gemini.MODEL) and not provider.valid_model(
+        if self.model not in (None, *gemini.MODELS) and not provider.valid_model(
             self.model
         ):
             raise ValueError("invalid model")
@@ -54,7 +54,7 @@ class Command(BaseModel):
 
 
 class State(Preferences):
-    models: list[str] = Field(default_factory=list, max_length=257)
+    models: list[str] = Field(default_factory=list, max_length=256 + len(gemini.MODELS))
     status: Literal[
         "off",
         "ready",
@@ -109,7 +109,7 @@ async def update(command: Command) -> State:
 
     def state(status):
         return State(
-            **current.model_dump(), status=status, models=[*models, gemini.MODEL]
+            **current.model_dump(), status=status, models=[*models, *gemini.MODELS]
         )
 
     try:
@@ -120,7 +120,7 @@ async def update(command: Command) -> State:
         if not current.enabled and command.action in {"read", "enable"}:
             return state("off")
         selected = command.model or current.model
-        cloud = selected == gemini.MODEL
+        cloud = selected in gemini.MODELS
         check = selected if not cloud and command.action in {"select", "test"} else None
         try:
             async with asyncio.timeout(7):
@@ -140,7 +140,7 @@ async def update(command: Command) -> State:
         if cloud:
             if not await asyncio.to_thread(gemini.api_key):
                 return state("key_missing")
-            if command.action == "test" and not await gemini.check():
+            if command.action == "test" and not await gemini.check(selected):
                 return state("incompatible")
         return state("tested" if command.action == "test" else "ready")
     except PROVIDER_ERRORS:

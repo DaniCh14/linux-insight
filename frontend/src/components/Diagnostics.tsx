@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Send, Sparkles } from 'lucide-react'
-import { diagnose, geminiModel, messages, type Report, type Turn } from '../api/diagnostics'
+import { diagnose, geminiModels, messages, type Report, type Turn } from '../api/diagnostics'
 import { useAISettings } from '../hooks/useAISettings'
 import { ModelControls } from './AISettings'
 
@@ -28,7 +28,7 @@ export function Diagnostics({ online, active = true }: { online: boolean; active
   const [question, setQuestion] = useState('')
   const [askedModel, setAskedModel] = useState('')
   const [conversation, setConversation] = useState<{ cloud: boolean; turns: Turn[] }>()
-  const cloud = settings.data?.model === geminiModel
+  const cloud = geminiModels.has(settings.data?.model ?? '')
   const provider = cloud ? 'Gemini' : 'Ollama'
   const history = conversation?.cloud === cloud ? conversation.turns : []
   const [pending, setPending] = useState(false)
@@ -86,7 +86,7 @@ export function Diagnostics({ online, active = true }: { online: boolean; active
     </form>
     <div role="status">
       {!online && <p>Waiting for live monitoring.</p>}
-      {pending && <p>Waiting for {askedModel === geminiModel ? 'Gemini' : 'Ollama'}…</p>}
+      {pending && <p>Waiting for {geminiModels.has(askedModel) ? 'Gemini' : 'Ollama'}…</p>}
       {failed && <p>Could not reach diagnostics. Check local access and try again.</p>}
       {report && <><strong>Result · {askedModel}</strong><Result report={report} /></>}
     </div>

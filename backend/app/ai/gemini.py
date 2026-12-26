@@ -7,8 +7,11 @@ from pathlib import Path
 
 import httpx2
 
-MODEL = "gemini-3.1-flash-lite"
-URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}"
+MODELS = (
+    "gemini-3.1-flash-lite",
+    "gemini-helium",
+)
+URL = "https://generativelanguage.googleapis.com/v1beta/models"
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 
@@ -38,15 +41,15 @@ async def client(before_request=None) -> httpx2.AsyncClient:
     )
 
 
-async def check():
+async def check(model: str):
     async with await client() as connection:
-        response = await connection.get(URL, timeout=5)
+        response = await connection.get(f"{URL}/{model}", timeout=5)
         metadata = response.raise_for_status().json()
         return "generateContent" in metadata["supportedGenerationMethods"]
 
 
 async def run(
-    before_request, messages: list[dict[str, str]], temperature: float
+    before_request, messages: list[dict[str, str]], temperature: float, model: str
 ) -> str:
     body = {
         "systemInstruction": {"parts": [{"text": messages[0]["content"]}]},
@@ -60,7 +63,7 @@ async def run(
         "generationConfig": {"temperature": temperature, "maxOutputTokens": 2048},
     }
     async with await client(before_request) as connection:
-        response = await connection.post(URL + ":generateContent", json=body)
+        response = await connection.post(f"{URL}/{model}:generateContent", json=body)
         candidate = response.raise_for_status().json()["candidates"][0]
         if candidate.get("finishReason") != "STOP":
             raise ValueError("incomplete answer")

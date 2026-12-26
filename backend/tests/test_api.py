@@ -583,6 +583,7 @@ def test_ollama_preferences(client, monkeypatch):
         "qwen2.5:3b",
         "qwen2.5:7b",
         "gemini-3.1-flash-lite",
+        "gemini-helium",
     ]
     assert post("select", model="absent:latest").json()["status"] == "missing"
     assert preferences.load().model == "qwen2.5:7b"

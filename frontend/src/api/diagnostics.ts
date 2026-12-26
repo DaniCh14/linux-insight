@@ -1,6 +1,9 @@
 import { z } from 'zod'
 
-export const geminiModel = 'gemini-3.1-flash-lite'
+export const geminiModels = new Map([
+  ['gemini-3.1-flash-lite', 'Gemini 3.1 Flash-Lite (Google cloud)'],
+  ['gemini-helium', 'Gemini Helium (Google cloud)'],
+])
 
 export const messages = {
   ok: 'Answer received',
@@ -41,7 +44,7 @@ export async function diagnose(question: string, model: string, signal: AbortSig
 const settings = z.object({
   enabled: z.boolean(),
   model: z.string().max(192),
-  models: z.array(z.string().max(192)).max(257),
+  models: z.array(z.string().max(192)).max(256 + geminiModels.size),
   status: z.enum(['off', 'ready', 'tested', 'missing', 'offline', 'incompatible', 'save_failed', 'key_missing']),
 })
 

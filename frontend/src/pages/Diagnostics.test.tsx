@@ -118,8 +118,7 @@ test('shows natural replies without tools, bounds context and clears it on new c
   await screen.findByText('Reply to Hello')
 })
 
-test('keeps local exchanges out of Gemini requests and labels cloud use', async () => {
-  const cloud = 'gemini-3.1-flash-lite'
+test.each(['gemini-3.1-flash-lite', 'gemini-helium'])('keeps local exchanges out of %s requests and labels cloud use', async cloud => {
   let model = defaults.model
   const chats: object[] = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {

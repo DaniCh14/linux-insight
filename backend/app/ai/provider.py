@@ -142,8 +142,8 @@ async def run_ollama(
 async def run(
     before_request, messages: list[dict[str, str]], model: str, temperature: float
 ) -> str:
-    if model == gemini.MODEL:
-        content = await gemini.run(before_request, messages, temperature)
+    if model in gemini.MODELS:
+        content = await gemini.run(before_request, messages, temperature, model)
     else:
         content = await run_ollama(before_request, messages, model, temperature)
     if not isinstance(content, str) or not content.strip() or len(content) > 8000:

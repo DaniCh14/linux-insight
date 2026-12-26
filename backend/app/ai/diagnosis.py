@@ -111,7 +111,7 @@ async def diagnose(service: MetricsService, question: Question) -> Report:
     if not settings.enabled:
         return Report(status="disabled")
     if (
-        question.model is not None or settings.model == gemini.MODEL
+        question.model is not None or settings.model in gemini.MODELS
     ) and question.model != settings.model:
         return Report(status="changed")
     if not privacy.safe(question.question):

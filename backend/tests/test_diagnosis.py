@@ -398,7 +398,8 @@ def test_natural_questions_and_context(service, monkeypatch, text, tools):
     assert ("Current observations" in str(messages)) == bool(tools)
 
 
-def test_gemini_opt_in_and_isolation(service, monkeypatch):
+@pytest.mark.parametrize("selected", ["gemini-3.1-flash-lite", "gemini-helium"])
+def test_gemini_opt_in_and_isolation(service, monkeypatch, selected):
     from app.ai import gemini, preferences
 
     calls = []
@@ -429,7 +430,7 @@ def test_gemini_opt_in_and_isolation(service, monkeypatch):
             preferences.update(preferences.Command(action=action, **kwargs))
         )
 
-    def ask(text, model=gemini.MODEL):
+    def ask(text, model=selected):
         return asyncio.run(
             diagnose(
                 service,
@@ -444,20 +445,20 @@ def test_gemini_opt_in_and_isolation(service, monkeypatch):
             )
         )
 
-    assert gemini.MODEL in update("read").models
-    assert update("select", model=gemini.MODEL).status == "key_missing"
+    assert selected in update("read").models
+    assert update("select", model=selected).status == "key_missing"
     gemini.ENV_FILE.write_text("GEMINI_API_KEY=fake-key\n")
     assert update("read").status == "ready"
     assert ask("CPU", None).status == "changed"
     assert ask("token=private").status == "sensitive"
     assert not calls
     assert update("test").status == "tested"
-    assert str(calls[0].url) == gemini.URL
+    assert str(calls[0].url) == f"{gemini.URL}/{selected}"
     report = ask("CPU")
     assert report.answer == "Answer"
     assert len(calls) == 2
     request = calls[1]
-    assert str(request.url) == gemini.URL + ":generateContent"
+    assert str(request.url) == f"{gemini.URL}/{selected}:generateContent"
     assert request.headers["x-goog-api-key"] == "fake-key"
     body = json.loads(request.content)
     assert [item["role"] for item in body["contents"]] == ["user", "model", "user"]
