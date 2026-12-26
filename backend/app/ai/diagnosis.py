@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.ai import preferences, privacy, provider
+from app.ai import gemini, preferences, privacy, provider
 from app.ai.evidence import intent, read
 from app.services.metrics import MetricsService
 
@@ -110,7 +110,9 @@ async def diagnose(service: MetricsService, question: Question) -> Report:
         return Report(status="unconfigured")
     if not settings.enabled:
         return Report(status="disabled")
-    if question.model is not None and question.model != settings.model:
+    if (
+        question.model is not None or settings.model == gemini.MODEL
+    ) and question.model != settings.model:
         return Report(status="changed")
     if not privacy.safe(question.question):
         return Report(status="sensitive")

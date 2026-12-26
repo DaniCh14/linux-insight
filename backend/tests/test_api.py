@@ -579,7 +579,11 @@ def test_ollama_preferences(client, monkeypatch):
     assert post("select", model="bad:cloud").status_code == 422
     assert post("read").json()["status"] == "off"
     assert not requests
-    assert post("enable", enabled=True).json()["models"] == ["qwen2.5:3b", "qwen2.5:7b"]
+    assert post("enable", enabled=True).json()["models"] == [
+        "qwen2.5:3b",
+        "qwen2.5:7b",
+        "gemini-3.1-flash-lite",
+    ]
     assert post("select", model="absent:latest").json()["status"] == "missing"
     assert preferences.load().model == "qwen2.5:7b"
     assert post("select", model="qwen2.5:3b").json()["status"] == "ready"

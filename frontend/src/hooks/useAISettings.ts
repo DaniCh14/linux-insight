@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { aiSettings, type AICommand, type AIState } from '../api/diagnostics'
 
-export function useOllama(active = true) {
+export function useAISettings(active = true) {
   const [data, setData] = useState<AIState>()
   const [action, setAction] = useState<AICommand['action'] | 'error'>('read')
   const [busy, setBusy] = useState(true)

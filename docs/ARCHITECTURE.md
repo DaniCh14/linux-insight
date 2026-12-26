@@ -12,7 +12,7 @@ Linux sources -> collectors -> monitoring service -> latest snapshot
                                                       |-> diagnostic tools
 Browser question -> chat route -> single agent <-> filtered tool results
                                       |
-                                      +-> local Ollama (opt-in)
+                                      +-> local Ollama or Google Gemini (opt-in)
 ```
 
 | Workspace | Responsibility |
@@ -78,7 +78,7 @@ The [chat route](../backend/README.md#optional-diagnostics) accepts a question a
 
 Every function takes an empty object. The backend checks freshness on first read and reuses the summary for the rest of the diagnosis. Local screening blocks recognizable sensitive questions and drops suspicious context. Tool results contain only fixed labels, rounded measurements, aggregates and timestamps in JSON. Journal queries return counts and coverage flags. Keep raw log text and arbitrary command execution outside the model interface. Treat all system-sourced text as untrusted.
 
-The verified settings route reads local Ollama metadata and persists the enabled flag and selected model outside the repository. Generation requires explicit activation and a user question. Missing metrics do not prevent answering the general parts of a question. Each diagnosis reads one snapshot of those preferences and chooses the temperature from the locally classified intent. Check local model metadata before sending summaries for a natural-language response. Enforce a ceiling of three HTTP requests and five tool invocations locally. No retries, redirects, proxy settings or cloud fallback. Show tool names and outcomes from execution events. Return a partial diagnosis when evidence or budget runs out.
+The verified settings route reads local Ollama metadata and persists the enabled flag and selected model outside the repository. Generation requires explicit activation and a user question. Gemini also requires an explicit matching model in the request. The dashboard excludes conversation history from other providers. Only the backend reads the Gemini API key and sends it in a header to the fixed Google API endpoint. Missing metrics do not prevent answering the general parts of a question. Each diagnosis reads one snapshot of those preferences and chooses the temperature from the locally classified intent. For Ollama, check local model metadata before sending summaries for a natural-language response. Enforce a ceiling of three HTTP requests and five tool invocations locally. No retries, redirects, proxy settings or cloud fallback. Show tool names and outcomes from execution events. Return a partial diagnosis when evidence or budget runs out.
 
 ## Development tooling
 

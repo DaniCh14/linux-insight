@@ -1,4 +1,4 @@
-"""Per-user Ollama preferences, independent of the sampler and history database."""
+"""Per-user AI preferences, independent of the sampler and history database."""
 
 import asyncio
 import os
@@ -16,7 +16,16 @@ from pydantic import (
     model_validator,
 )
 
-from app.ai import provider
+from app.ai import gemini, provider
+
+PROVIDER_ERRORS = (
+    httpx2.HTTPError,
+    TimeoutError,
+    KeyError,
+    ValueError,
+    TypeError,
+    AttributeError,
+)
 
 
 class Preferences(BaseModel):
@@ -37,15 +46,24 @@ class Command(BaseModel):
             self.action == "select"
         ) != (self.model is not None):
             raise ValueError("invalid settings action")
-        if self.model is not None and not provider.valid_model(self.model):
+        if self.model not in (None, gemini.MODEL) and not provider.valid_model(
+            self.model
+        ):
             raise ValueError("invalid model")
         return self
 
 
 class State(Preferences):
-    models: list[str] = Field(default_factory=list, max_length=256)
+    models: list[str] = Field(default_factory=list, max_length=257)
     status: Literal[
-        "off", "ready", "tested", "missing", "offline", "incompatible", "save_failed"
+        "off",
+        "ready",
+        "tested",
+        "missing",
+        "offline",
+        "incompatible",
+        "save_failed",
+        "key_missing",
     ]
 
 
@@ -90,7 +108,9 @@ async def update(command: Command) -> State:
     models = []
 
     def state(status):
-        return State(**current.model_dump(), status=status, models=models)
+        return State(
+            **current.model_dump(), status=status, models=[*models, gemini.MODEL]
+        )
 
     try:
         if command.enabled is not None:
@@ -100,27 +120,30 @@ async def update(command: Command) -> State:
         if not current.enabled and command.action in {"read", "enable"}:
             return state("off")
         selected = command.model or current.model
-        async with asyncio.timeout(7):
-            models = await provider.models(
-                selected if command.action in {"select", "test"} else None
-            )
-        if selected not in models:
+        cloud = selected == gemini.MODEL
+        check = selected if not cloud and command.action in {"select", "test"} else None
+        try:
+            async with asyncio.timeout(7):
+                models = await provider.models(check)
+        except provider.ConfigurationError:
+            if not cloud:
+                return state("incompatible")
+        except (*PROVIDER_ERRORS, OSError):
+            if not cloud:
+                return state("offline")
+        if not cloud and selected not in models:
             return state("missing")
         if command.model is not None:
             changed = Preferences(enabled=current.enabled, model=selected)
             await asyncio.to_thread(save, changed)
             current = changed
+        if cloud:
+            if not await asyncio.to_thread(gemini.api_key):
+                return state("key_missing")
+            if command.action == "test" and not await gemini.check():
+                return state("incompatible")
         return state("tested" if command.action == "test" else "ready")
-    except provider.ConfigurationError:
-        return state("incompatible")
-    except (
-        httpx2.HTTPError,
-        TimeoutError,
-        KeyError,
-        ValueError,
-        TypeError,
-        AttributeError,
-    ):
+    except PROVIDER_ERRORS:
         return state("offline")
     except OSError:
         return state("save_failed")

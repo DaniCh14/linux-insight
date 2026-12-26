@@ -1,4 +1,4 @@
-"""Local Ollama transport. Never download a model or fall back to a hosted API."""
+"""Shared prompts and selected model transport. Never download a model or fall back to a hosted API."""
 
 import json
 import os
@@ -7,6 +7,7 @@ import re
 import httpx2
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.ai import gemini
 from app.ai.evidence import Intent
 
 
@@ -118,7 +119,7 @@ async def models(check: str | None = None) -> list[str]:
         return available
 
 
-async def run(
+async def run_ollama(
     before_request, messages: list[dict[str, str]], model: str, temperature: float
 ) -> str:
     async with client_for_ollama(before_request) as client:
@@ -135,7 +136,16 @@ async def run(
         result = response.raise_for_status().json()
         if result.get("done") is not True or result.get("done_reason") == "length":
             raise ValueError("incomplete answer")
-        content = result["message"]["content"]
-        if not isinstance(content, str) or not content.strip() or len(content) > 8000:
-            raise ValueError("invalid answer")
-        return content.strip()
+        return result["message"]["content"]
+
+
+async def run(
+    before_request, messages: list[dict[str, str]], model: str, temperature: float
+) -> str:
+    if model == gemini.MODEL:
+        content = await gemini.run(before_request, messages, temperature)
+    else:
+        content = await run_ollama(before_request, messages, model, temperature)
+    if not isinstance(content, str) or not content.strip() or len(content) > 8000:
+        raise ValueError("invalid answer")
+    return content.strip()

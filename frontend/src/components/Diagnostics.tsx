@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Send, Sparkles } from 'lucide-react'
-import { diagnose, messages, type Report, type Turn } from '../api/diagnostics'
-import { useOllama } from '../hooks/useOllama'
+import { diagnose, geminiModel, messages, type Report, type Turn } from '../api/diagnostics'
+import { useAISettings } from '../hooks/useAISettings'
 import { ModelControls } from './AISettings'
 
 function Result({ report }: { report: Report }) {
@@ -24,10 +24,13 @@ function Result({ report }: { report: Report }) {
 }
 
 export function Diagnostics({ online, active = true }: { online: boolean; active?: boolean }) {
-  const settings = useOllama(active)
+  const settings = useAISettings(active)
   const [question, setQuestion] = useState('')
   const [askedModel, setAskedModel] = useState('')
-  const [history, setHistory] = useState<Turn[]>([])
+  const [conversation, setConversation] = useState<{ cloud: boolean; turns: Turn[] }>()
+  const cloud = settings.data?.model === geminiModel
+  const provider = cloud ? 'Gemini' : 'Ollama'
+  const history = conversation?.cloud === cloud ? conversation.turns : []
   const [pending, setPending] = useState(false)
   const [report, setReport] = useState<Report | null>(null)
   const [failed, setFailed] = useState(false)
@@ -49,7 +52,7 @@ export function Diagnostics({ online, active = true }: { online: boolean; active
       setReport(result)
       if (result.answer) {
         const turn = { question: text, answer: result.answer.slice(0, 1200) }
-        setHistory(previous => [...previous, turn].slice(-2))
+        setConversation({ cloud, turns: [...history, turn].slice(-2) })
       }
     } catch {
       setFailed(true)
@@ -62,11 +65,11 @@ export function Diagnostics({ online, active = true }: { online: boolean; active
   if (!active) return null
 
   return <section className="card diagnosis">
-    <h2><Sparkles aria-hidden /> Ask Ollama about this computer or another topic</h2>
-    <p>Ollama runs locally. It receives your question, up to two previous exchanges and relevant
+    <h2><Sparkles aria-hidden /> Ask {provider} about this computer or another topic</h2>
+    <p>{cloud ? 'Google receives' : 'Ollama runs locally and receives'} your question, up to two previous exchanges and relevant
       system summaries. Leave out personal details, passwords and logs.</p>
-    {history.length > 0 && <button className="new-chat" disabled={pending} onClick={() => {
-      setHistory([])
+    {conversation && <button className="new-chat" disabled={pending} onClick={() => {
+      setConversation(undefined)
       setQuestion('')
       setReport(null)
       setFailed(false)
@@ -78,12 +81,12 @@ export function Diagnostics({ online, active = true }: { online: boolean; active
         placeholder="Type a question"
         onChange={event => { setQuestion(event.target.value); setReport(null); setFailed(false) }} />
       <button disabled={!online || !settings.ready || pending || !question.trim()}>
-        <Send aria-hidden /> Ask Ollama
+        <Send aria-hidden /> Ask {provider}
       </button>
     </form>
     <div role="status">
       {!online && <p>Waiting for live monitoring.</p>}
-      {pending && <p>Waiting for Ollama…</p>}
+      {pending && <p>Waiting for {askedModel === geminiModel ? 'Gemini' : 'Ollama'}…</p>}
       {failed && <p>Could not reach diagnostics. Check local access and try again.</p>}
       {report && <><strong>Result · {askedModel}</strong><Result report={report} /></>}
     </div>

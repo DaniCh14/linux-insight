@@ -396,3 +396,72 @@ def test_natural_questions_and_context(service, monkeypatch, text, tools):
     )
     assert "secret" not in str(messages) and "blocked" not in str(messages)
     assert ("Current observations" in str(messages)) == bool(tools)
+
+
+def test_gemini_opt_in_and_isolation(service, monkeypatch):
+    from app.ai import gemini, preferences
+
+    calls = []
+
+    async def transport(self, request):
+        if request.url.host == "127.0.0.1":
+            assert "x-goog-api-key" not in request.headers
+            raise httpx2.ConnectError("offline")
+        calls.append(request)
+        if request.method == "GET":
+            return httpx2.Response(
+                200, json={"supportedGenerationMethods": ["generateContent"]}
+            )
+        if len(calls) > 2:
+            return httpx2.Response(307, headers={"Location": "https://example.org"})
+        candidate = {
+            "finishReason": "STOP",
+            "content": {
+                "parts": [{"thought": True, "text": "hidden"}, {"text": "Answer"}]
+            },
+        }
+        return httpx2.Response(200, json={"candidates": [candidate]})
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", transport)
+
+    def update(action, **kwargs):
+        return asyncio.run(
+            preferences.update(preferences.Command(action=action, **kwargs))
+        )
+
+    def ask(text, model=gemini.MODEL):
+        return asyncio.run(
+            diagnose(
+                service,
+                Question(
+                    question=text,
+                    model=model,
+                    history=[
+                        {"question": "Earlier", "answer": "Reply"},
+                        {"question": "token=private", "answer": "secret"},
+                    ],
+                ),
+            )
+        )
+
+    assert gemini.MODEL in update("read").models
+    assert update("select", model=gemini.MODEL).status == "key_missing"
+    gemini.ENV_FILE.write_text("GEMINI_API_KEY=fake-key\n")
+    assert update("read").status == "ready"
+    assert ask("CPU", None).status == "changed"
+    assert ask("token=private").status == "sensitive"
+    assert not calls
+    assert update("test").status == "tested"
+    assert str(calls[0].url) == gemini.URL
+    report = ask("CPU")
+    assert report.answer == "Answer"
+    assert len(calls) == 2
+    request = calls[1]
+    assert str(request.url) == gemini.URL + ":generateContent"
+    assert request.headers["x-goog-api-key"] == "fake-key"
+    body = json.loads(request.content)
+    assert [item["role"] for item in body["contents"]] == ["user", "model", "user"]
+    assert '"busy_%": 42' in str(body["systemInstruction"])
+    assert "fake-key" not in str(body) and "private" not in str(body)
+    assert ask("CPU").status == "failed"
+    assert len(calls) == 3

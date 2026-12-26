@@ -1,13 +1,15 @@
 import { z } from 'zod'
 
+export const geminiModel = 'gemini-3.1-flash-lite'
+
 export const messages = {
   ok: 'Answer received',
   disabled: 'AI is off. Turn on Enable AI to ask a question.',
   changed: 'The model changed in another view. Refresh models before asking again.',
-  unconfigured: 'Check the local model with ollama list and verify the backend Ollama settings.',
+  unconfigured: 'Check the selected model and backend settings.',
   sensitive: 'Question blocked locally. Remove sensitive details, commands or pasted logs and try again.',
   busy: 'Another diagnosis is running. Try again shortly.',
-  failed: 'Ollama could not answer. Check that it is running locally. Monitoring continues.',
+  failed: 'The model could not answer. Test the connection and try again. Monitoring continues.',
   partial: 'Incomplete evidence. Check missing sources in the dashboard.',
   budget: 'Request limit reached. Only partial results are available.',
 }
@@ -39,8 +41,8 @@ export async function diagnose(question: string, model: string, signal: AbortSig
 const settings = z.object({
   enabled: z.boolean(),
   model: z.string().max(192),
-  models: z.array(z.string().max(192)).max(256),
-  status: z.enum(['off', 'ready', 'tested', 'missing', 'offline', 'incompatible', 'save_failed']),
+  models: z.array(z.string().max(192)).max(257),
+  status: z.enum(['off', 'ready', 'tested', 'missing', 'offline', 'incompatible', 'save_failed', 'key_missing']),
 })
 
 export type AIState = z.infer<typeof settings>

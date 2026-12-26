@@ -117,3 +117,30 @@ test('shows natural replies without tools, bounds context and clears it on new c
   fireEvent.click(screen.getByText('Ask Ollama'))
   await screen.findByText('Reply to Hello')
 })
+
+test('keeps local exchanges out of Gemini requests and labels cloud use', async () => {
+  const cloud = 'gemini-3.1-flash-lite'
+  let model = defaults.model
+  const chats: object[] = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body))
+    if (url.endsWith('settings')) {
+      model = body.model ?? model
+      return Response.json({ ...defaults, model, models: [defaults.model, cloud] })
+    }
+    chats.push(body)
+    return Response.json({ status: 'ok', events: [], answer: 'Reply from ' + model })
+  }))
+  render(<Diagnostics online />)
+  await screen.findByText('qwen:7b')
+  const input = screen.getByRole('textbox')
+  fireEvent.change(input, { target: { value: 'Local question' } })
+  fireEvent.click(screen.getByText('Ask Ollama'))
+  await screen.findByText('Reply from qwen:7b')
+  fireEvent.change(screen.getByLabelText('Model'), { target: { value: cloud } })
+  await screen.findByText(/Google receives/)
+  fireEvent.change(input, { target: { value: 'Cloud question' } })
+  fireEvent.click(screen.getByText('Ask Gemini'))
+  await screen.findByText('Reply from ' + cloud)
+  expect(chats[1]).toEqual({ question: 'Cloud question', model: cloud, history: [] })
+})
