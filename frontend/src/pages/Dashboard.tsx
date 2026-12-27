@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Activity, SlidersHorizontal, GripVertical, ArrowUp, ArrowDown } from 'lucide-react'
+import { SlidersHorizontal, GripVertical, ArrowUp, ArrowDown } from 'lucide-react'
 import { Diagnostics } from '../components/Diagnostics'
 import { AISettings } from '../components/AISettings'
 import { ResourceCard, resources, Traffic, type Resource } from '../components/Metrics'
@@ -85,9 +85,8 @@ export function Dashboard() {
         }}
       />
       <main className={page === 'Diagnostics' ? 'diagnostics-page' : undefined}>
-        <header>
+        {page !== 'Diagnostics' && <header>
           <h1>
-            {page === 'Diagnostics' && <Activity aria-hidden />}
             {titles[page] ?? page}
           </h1>
           {page === 'Settings' && <p>Changes apply to this tab until reload.</p>}
@@ -111,8 +110,8 @@ export function Dashboard() {
             </p>
           )}
           {state === 'offline' && <button onClick={refresh}>Retry</button>}
-        </header>
-        {state === 'offline' && (
+        </header>}
+        {page !== 'Diagnostics' && state === 'offline' && (
           <p>Check that the local API is running on 127.0.0.1:8000. Retrying automatically.</p>
         )}
         {page === 'Settings' && (
@@ -197,7 +196,7 @@ export function Dashboard() {
         )}
         {page === 'History & Alerts' && <History />}
         {page === 'Services' && <Services online={state === 'fresh'} />}
-        <Diagnostics active={page === 'Diagnostics'} online={state === 'fresh'} />
+        <Diagnostics active={page === 'Diagnostics'} online={state === 'fresh'} retry={state === 'offline' ? refresh : undefined} />
         {data && page !== 'Diagnostics' && page !== 'Services' && page !== 'History & Alerts' && page !== 'Overview' && page !== 'Settings' && page !== 'Processes' && (
           <Hardware
             page={page}

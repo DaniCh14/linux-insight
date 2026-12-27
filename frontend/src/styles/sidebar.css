@@ -1,10 +1,14 @@
-.topbar {
+.topbar,
+.diagnostics-page {
   --base: #0b1217;
   --tile: #11191f;
   --border: #ffffff12;
   --label: #ced9e4;
   --dim: #8da1b7;
   --aqua: #44e2b6;
+  --active-fill: linear-gradient(112deg, #0ba985, #078495);
+}
+.topbar {
   display: flex;
   flex-direction: column;
   position: sticky;
@@ -20,7 +24,8 @@
     0 6px 26px #0001;
   z-index: 2;
 }
-.light .topbar {
+.light .topbar,
+.light .diagnostics-page {
   --base: #f9fcfd;
   --tile: #fff;
   --border: #10263618;
@@ -170,7 +175,7 @@
   text-align: left;
 }
 .topbar nav button[aria-current] {
-  background: linear-gradient(112deg, #0ba985, #078495);
+  background: var(--active-fill);
   color: white;
   border-color: #51dfc7;
   box-shadow:

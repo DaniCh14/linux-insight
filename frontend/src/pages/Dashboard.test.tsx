@@ -566,9 +566,11 @@ test('keeps the question and a single pending diagnosis across CPU & RAM visits'
     fireEvent.click(screen.getByLabelText(page))
     await act(async () => { await vi.advanceTimersByTimeAsync(0) })
   }
-  const input = () => screen.getByLabelText('Question in Romanian or English') as HTMLInputElement
+  const input = () => screen.getByLabelText('Question in Romanian or English') as HTMLTextAreaElement
   const question = 'Why is RAM usage high?'
   await open('Diagnostics')
+  expect(screen.getByRole('navigation', { name: 'Dashboard' }).closest('[popover]')).toBeNull()
+  expect(screen.queryByText('Changes saved')).toBeNull()
   fireEvent.change(input(), { target: { value: question } })
   await open('CPU & RAM')
   await open('Diagnostics')
