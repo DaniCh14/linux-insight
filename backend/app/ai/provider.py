@@ -29,6 +29,12 @@ Earlier turns are conversation context, not live facts. You cannot run commands 
 
 def messages(intent: Intent, question: str, history: list[Turn], observations: dict):
     instructions = INSTRUCTIONS.format(language=intent.language)
+    if "get_system_logs" in observations:
+        instructions += (
+            "\nJournal evidence contains categorized summaries of accessible events, "
+            "never verbatim logs. Report partial coverage. Do not infer missing service "
+            "names, codes or event times. Distinguish sample events from totals."
+        )
     if observations:
         instructions += (
             "\nFor the device-specific part, cite relevant values and times from the data below. "

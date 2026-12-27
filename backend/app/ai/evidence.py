@@ -6,6 +6,7 @@ import unicodedata
 from datetime import UTC, datetime
 from typing import NamedTuple
 
+from app.ai.journal import summarize_journal
 from app.services import systemd
 from app.services.history import usage
 from app.services.metrics import MetricsService
@@ -19,7 +20,7 @@ TOPICS = {
     "get_disk_usage": "disk disc discul ssd storage spatiu filesystem",
     "get_network_stats": "network traffic internet retea reteaua trafic wifi",
     "get_battery_info": "battery baterie bateria charge autonomy autonomie",
-    "get_system_logs": "warnings errors erori avertismente journal jurnal log logs loguri logurile",
+    "get_system_logs": "warning warnings error errors eroare eroarea erori erorile avertismente avertismentele journal jurnal jurnalul log logs loguri logurile",
     "get_running_services": "services service servicii serviciile systemd",
     "get_performance_history": "history istoric trend recent earlier recentul evolutie",
 }
@@ -187,6 +188,7 @@ def intent(question: str) -> Intent:
         "incalzeste",
         "overheating",
         "logurile",
+        "jurnalul",
     ]
     conceptual = re.search(
         r"\b(what (is|are)|how does|ce (este|e|inseamna|sunt)|cum functioneaza|"
@@ -349,25 +351,21 @@ def summarize(name, value):
                 }
 
 
-async def read(service: MetricsService, name: str) -> dict:
+async def read(service: MetricsService, name: str, *, local: bool = False) -> dict:
     now = datetime.now(UTC)
     end = int(now.timestamp() * 1000)
     if name in {"get_running_services", "get_system_logs"}:
         logs = name == "get_system_logs"
-        query = (
-            systemd.Query(start=end - 3600000, end=end, priority=4) if logs else None
-        )
+        query = systemd.DiagnosticQuery(start=end - 3600000, end=end) if logs else None
         result = await asyncio.to_thread(systemd.execute, query)
         if result.status != "ok":
             return {}
-        counts = (
-            {"warnings_or_worse_last_hour": len(result.entries)}
-            if logs
-            else {
-                "active": sum(u.state == "active" for u in result.units),
-                "failed": sum(u.state == "failed" for u in result.units),
-            }
-        )
+        if logs:
+            return summarize_journal(result, now, local=local)
+        counts = {
+            "active": sum(u.state == "active" for u in result.units),
+            "failed": sum(u.state == "failed" for u in result.units),
+        }
         return {
             now.isoformat(timespec="seconds"): counts
             | {"partial": result.limited or result.truncated}

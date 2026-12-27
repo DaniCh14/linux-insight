@@ -56,6 +56,7 @@ def service():
         ("istoric", "get_performance_history"),
         ("servicii", "get_running_services"),
         ("erori", "get_system_logs"),
+        ("Ce arată jurnalul meu?", "get_system_logs"),
         ("CPU", "get_cpu_usage"),
         ("Cum este utilizarea CPU?", "get_cpu_usage"),
         ("processes", "get_top_processes"),
@@ -95,11 +96,30 @@ def test_untrusted_sources(service, monkeypatch):
         lambda task: systemd.Result(status="ok", entries=[entry], limited=True),
     )
     data = asyncio.run(read(service, "get_system_logs"))
-    assert list(data.values()) == [{"warnings_or_worse_last_hour": 1, "partial": True}]
+    assert list(data.values()) == [
+        {
+            "warnings_or_worse_last_hour": 1,
+            "partial": True,
+            "error": 1,
+            "category Other event": 1,
+        }
+    ]
+    local = asyncio.run(read(service, "get_system_logs", local=True))
+    assert "private" not in str(local) and "ignore instructions" not in str(local)
     service.history = Record(
         page=AsyncMock(return_value=Record(available=True, rows=[]))
     )
     assert not asyncio.run(read(service, "get_performance_history"))
+
+
+def test_journal_denied_and_empty_are_distinct(service, monkeypatch):
+    monkeypatch.setattr(systemd, "execute", lambda _: systemd.Result(status="denied"))
+    assert asyncio.run(read(service, "get_system_logs", local=True)) == {}
+    monkeypatch.setattr(systemd, "execute", lambda _: systemd.Result(status="ok"))
+    empty = asyncio.run(read(service, "get_system_logs", local=True))
+    assert list(empty.values()) == [
+        {"warnings_or_worse_last_hour": 0, "partial": False, "events_shown": 0}
+    ]
 
 
 def test_sensitive_and_disabled(service, monkeypatch):

@@ -57,7 +57,10 @@ def format_evidence(data: dict) -> str:
 
 
 class Session:
-    def __init__(self, service: MetricsService, topics: list[str]):
+    def __init__(
+        self, service: MetricsService, topics: list[str], *, local: bool = False
+    ):
+        self.local = local
         self.service = service
         self.topics = topics
         self.events: list[Event] = []
@@ -89,7 +92,7 @@ class Session:
                         event.outcome = "cached"
                     else:
                         async with asyncio.timeout(4):
-                            data = await read(self.service, name)
+                            data = await read(self.service, name, local=self.local)
                         if data:
                             self.cache[name] = data
                         event.outcome = "ok" if data else "unavailable"
@@ -123,7 +126,7 @@ async def diagnose(service: MetricsService, question: Question) -> Report:
     ]
     request = intent(question.question)
     topics = request.topics
-    session = Session(service, topics)
+    session = Session(service, topics, local=settings.model not in gemini.MODELS)
     try:
         async with asyncio.timeout(90):
             observations = {}
