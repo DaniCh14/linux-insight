@@ -460,7 +460,7 @@ def test_diagnosis_is_private_and_independent(client, service, monkeypatch):
 
     started, release = Event(), Event()
 
-    async def fail(session, prompt, model, temperature):
+    async def fail(session, prompt, model, temperature, emit, reasoning):
         started.set()
         await asyncio.to_thread(release.wait, 5)
         raise RuntimeError("private")
@@ -612,6 +612,114 @@ def test_ollama_preferences(client, monkeypatch):
 
 
 @pytest.mark.parametrize(
+    "model", ["gemini-helium", "gemini-3.1-flash-lite", "local:7b"]
+)
+def test_streaming_chat(client, monkeypatch, model):
+    import json
+
+    import httpx2
+
+    from app.ai import gemini, preferences
+
+    preferences.save(preferences.Preferences(enabled=True, model=model))
+    monkeypatch.setenv("GEMINI_API_KEY", "synthetic")
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    monkeypatch.setattr("app.api.main.HOST", "testclient")
+    monkeypatch.setattr("app.api.main.dashboard_owner", lambda *_: True)
+    complete = True
+    limited = False
+    expected_level = "MINIMAL"
+
+    async def transport(self, request):
+        if request.url.path == "/api/tags":
+            return httpx2.Response(200, json={"models": []})
+        if request.url.path == "/api/show":
+            return httpx2.Response(200, json={"details": {"format": "gguf"}})
+        assert request.extensions["timeout"]["read"] is None
+        if model in gemini.MODELS:
+            assert (
+                str(request.url)
+                == f"{gemini.URL}/{model}:streamGenerateContent?alt=sse"
+            )
+            assert request.headers["accept-encoding"] == "identity"
+            config = json.loads(request.content)["generationConfig"]
+            assert config["thinkingConfig"] == {"thinkingLevel": expected_level}
+            first = {
+                "content": {
+                    "parts": [{"thought": True, "text": "hidden"}, {"text": "Bună"}]
+                }
+            }
+            last = {"finishReason": "STOP", "content": {"parts": [{"text": " ziua!"}]}}
+
+            def event(item):
+                return "data: " + json.dumps({"candidates": [item]}) + "\n\n"
+        else:
+            assert request.url.path == "/api/chat"
+            assert json.loads(request.content)["stream"] is True
+            assert "num_predict" not in json.loads(request.content)["options"]
+            first = {
+                "message": {"content": "Bună", "thinking": "hidden"},
+                "done": False,
+            }
+            last = {"message": {"content": " ziua!"}, "done": True}
+            if limited:
+                last["done_reason"] = "length"
+
+            def event(item):
+                return json.dumps(item) + "\n"
+
+        return httpx2.Response(
+            200, text=event(first) + (event(last) if complete else "")
+        )
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", transport)
+
+    def ask():
+        result = client.post(
+            "/api/v1/chat",
+            headers=ORIGIN
+            | {"Content-Type": "text/plain", "Accept": "application/x-ndjson"},
+            content=json.dumps({"question": "RAM", "model": model}),
+        )
+        assert result.headers["content-type"] == "application/x-ndjson"
+        assert result.headers["x-content-type-options"] == "nosniff"
+        assert "hidden" not in result.text
+        return [json.loads(line) for line in result.text.splitlines()]
+
+    first, last, report = ask()
+    assert [first, last] == [{"delta": "Bună"}, {"delta": " ziua!"}]
+    assert report["answer"] == "Bună ziua!"
+    assert report["events"][0]["name"] == "get_memory_info"
+    if model in gemini.MODELS:
+        expected_level = "XHIGH" if model == "gemini-helium" else "LOW"
+
+        def select(name, level):
+            return client.post(
+                "/api/v1/ai/settings",
+                headers=ORIGIN | {"Content-Type": "text/plain"},
+                content=json.dumps({"action": "select", "model": name, "level": level}),
+            )
+
+        assert select("gemini-3.1-flash-lite", "XHIGH").status_code == 422
+        assert select("local:7b", "HIGH").status_code == 422
+        assert select(model, "invalid").status_code == 422
+        saved = select(model, expected_level).json()
+        assert saved["reasoning"][model] == expected_level
+        assert saved["levels"] == list(gemini.LEVELS[model])
+        assert preferences.load().level == expected_level
+        assert ask()[-1]["status"] in ("ok", "partial")
+    else:
+        limited = True
+        first, last, report = ask()
+        assert [first, last] == [{"delta": "Bună"}, {"delta": " ziua!"}]
+        assert report["status"] == "output_limit" and report["answer"] is None
+        assert report["events"][0]["name"] == "get_memory_info"
+    complete = False
+    first, report = ask()
+    assert report["status"] == "failed" and report["answer"] is None
+
+
+@pytest.mark.parametrize(
     "model", ["local:7b", "gemini-helium", "gemini-3.1-flash-lite"]
 )
 def test_journal_evidence_by_provider(client, monkeypatch, model):
@@ -712,3 +820,59 @@ def test_journal_evidence_by_provider(client, monkeypatch, model):
         assert evidence.index("severity: emergency") < evidence.index(
             "severity: warning"
         )
+
+
+@pytest.mark.parametrize("accept", ["application/json", "application/x-ndjson"])
+def test_disconnected_chat_releases_generation_slot(client, monkeypatch, accept):
+    monkeypatch.setattr("app.api.main.HOST", "testclient")
+    monkeypatch.setattr("app.api.main.dashboard_owner", lambda *_: True)
+
+    monkeypatch.setenv("LINUX_INSIGHT_AI_ENABLED", "false")
+
+    async def exercise(patch):
+        started = asyncio.Event()
+        stopped = asyncio.Event()
+
+        async def generate(*args):
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+
+        patch.setattr("app.api.main.diagnose", generate)
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/api/v1/chat",
+            "query_string": b"",
+            "client": ("testclient", 1234),
+            "headers": [
+                (b"host", b"127.0.0.1:8000"),
+                (b"origin", ORIGIN["Origin"].encode()),
+                (b"content-type", b"text/plain"),
+                (b"accept", accept.encode()),
+            ],
+        }
+        messages = asyncio.Queue()
+        messages.put_nowait({"type": "http.request", "body": b'{"question":"Hello"}'})
+
+        async def send(message):
+            pass
+
+        async with asyncio.timeout(3):
+            async with asyncio.TaskGroup() as group:
+                group.create_task(client.app(scope, messages.get, send))
+                await started.wait()
+                messages.put_nowait({"type": "http.disconnect"})
+                await stopped.wait()
+
+    with monkeypatch.context() as patch:
+        client.portal.call(exercise, patch)
+
+    response = client.post(
+        "/api/v1/chat",
+        headers=ORIGIN | {"Content-Type": "text/plain"},
+        content='{"question":"Hello"}',
+    )
+    assert response.json()["status"] == "disabled"

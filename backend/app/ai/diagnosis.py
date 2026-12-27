@@ -2,9 +2,11 @@ import asyncio
 import json
 from typing import Literal
 
+import httpx2
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.ai import gemini, preferences, privacy, provider
+from app.ai.errors import OutputLimit
 from app.ai.evidence import intent, read
 from app.services.metrics import MetricsService
 
@@ -31,6 +33,10 @@ class Report(BaseModel):
         "busy",
         "budget",
         "failed",
+        "output_limit",
+        "rate_limited",
+        "provider_busy",
+        "timed_out",
         "partial",
         "ok",
     ]
@@ -106,7 +112,7 @@ class Session:
         return event.evidence or event.outcome
 
 
-async def diagnose(service: MetricsService, question: Question) -> Report:
+async def diagnose(service: MetricsService, question: Question, emit=None) -> Report:
     try:
         settings = await asyncio.to_thread(preferences.load)
     except (OSError, ValueError):
@@ -128,17 +134,27 @@ async def diagnose(service: MetricsService, question: Question) -> Report:
     topics = request.topics
     session = Session(service, topics, local=settings.model not in gemini.MODELS)
     try:
-        async with asyncio.timeout(90):
-            observations = {}
-            for name in topics:
-                outcome = await session.invoke(name, "{}")
-                observations[name] = session.cache.get(name, outcome)
-            answer = await provider.run(
-                session.before_request,
-                provider.messages(request, question.question, history, observations),
-                settings.model,
-                request.temperature,
-            )
+        observations = {}
+        for name in topics:
+            outcome = await session.invoke(name, "{}")
+            observations[name] = session.cache.get(name, outcome)
+        answer = await provider.run(
+            session.before_request,
+            provider.messages(request, question.question, history, observations),
+            settings.model,
+            request.temperature,
+            emit,
+            settings.level,
+        )
+    except OutputLimit:
+        return Report(status="output_limit", events=session.events)
+    except httpx2.HTTPStatusError as exc:
+        status = {429: "rate_limited", 503: "provider_busy"}.get(
+            exc.response.status_code, "failed"
+        )
+        return Report(status=status, events=session.events)
+    except (TimeoutError, httpx2.TimeoutException):
+        return Report(status="timed_out", events=session.events)
     except provider.ConfigurationError:
         return Report(status="unconfigured", events=session.events)
     except Exception:  # noqa: BLE001 - never expose source or provider errors

@@ -204,6 +204,7 @@ def test_ollama_offline(service, monkeypatch, mode):
     url, body = calls[1]
     assert url == "http://127.0.0.1:11434/api/chat"
     assert body["model"] == "qwen2.5:7b" and body["stream"] is False
+    assert "num_predict" not in body["options"]
     assert "format" not in body
     assert body["messages"][-1] == {"role": "user", "content": question.question}
     if mode == "missing":
@@ -214,6 +215,8 @@ def test_ollama_offline(service, monkeypatch, mode):
     assert "42" in body["messages"][0]["content"]
     if mode == "answer":
         assert report.answer and report.status == "ok"
+    elif mode == "failure":
+        assert report.answer is None and report.status == "provider_busy"
     else:
         assert report.answer is None and report.status == "failed"
 
@@ -486,3 +489,80 @@ def test_gemini_opt_in_and_isolation(service, monkeypatch, selected):
     assert "fake-key" not in str(body) and "private" not in str(body)
     assert ask("CPU").status == "failed"
     assert len(calls) == 3
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        ("STOP", "ok"),
+        ("MAX_TOKENS", "output_limit"),
+        (429, "rate_limited"),
+        (503, "provider_busy"),
+        ("recover", "ok"),
+        ("timeout", "timed_out"),
+        ("SAFETY", "failed"),
+    ],
+)
+def test_gemini_stream_outcomes(service, monkeypatch, mode, expected):
+    from app.ai import preferences
+
+    model = "gemini-helium"
+    preferences.save(
+        preferences.Preferences(enabled=True, model=model, reasoning={model: "MEDIUM"})
+    )
+    monkeypatch.setenv("GEMINI_API_KEY", "synthetic")
+    fragments = []
+    calls = []
+    sleep = AsyncMock()
+    monkeypatch.setattr("app.ai.gemini.asyncio.sleep", sleep)
+
+    async def transport(self, request):
+        calls.append(request.content)
+        if mode == "recover" and len(calls) < 3:
+            return httpx2.Response(503)
+        if isinstance(mode, int):
+            return httpx2.Response(mode, json={"error": "private"})
+        if mode == "timeout":
+            raise httpx2.ReadTimeout("private")
+        event = {
+            "candidates": [
+                {
+                    "content": {"parts": [{"text": "Example"}]},
+                    "finishReason": "STOP" if mode == "recover" else mode,
+                }
+            ]
+        }
+        return httpx2.Response(
+            200,
+            text='data: {"usageMetadata":{}}\n\ndata: ' + json.dumps(event) + "\n\n",
+        )
+
+    async def emit(text):
+        fragments.append(text)
+
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", transport)
+    report = asyncio.run(
+        diagnose(service, Question(model=model, question="Hello"), emit)
+    )
+    assert report.status == expected
+    assert "private" not in report.model_dump_json()
+    assert fragments == (["Example"] if expected in ("ok", "output_limit") else [])
+    retries = mode in (503, "recover")
+    assert calls == [calls[0]] * (3 if retries else 1)
+    assert [call.args[0] for call in sleep.await_args_list] == (
+        [1, 2] if retries else []
+    )
+
+
+def test_generation_can_outlast_former_deadline(service, monkeypatch):
+    async def slow_model(*args):
+        loop = asyncio.get_running_loop()
+        clock = loop.time
+        monkeypatch.setattr(loop, "time", lambda: clock() + 180)
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        return "Finished"
+
+    monkeypatch.setattr("app.ai.diagnosis.provider.run", slow_model)
+    report = asyncio.run(diagnose(service, Question(question="Hello")))
+    assert report.answer == "Finished" and report.status == "ok"

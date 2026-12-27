@@ -1,4 +1,5 @@
 import asyncio
+import json
 import re
 from contextlib import suppress
 
@@ -12,7 +13,7 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from fastapi.exceptions import ResponseValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import ValidationError
 
 from app.ai import preferences
@@ -152,19 +153,61 @@ def create_app() -> FastAPI:
             async with settings_lock:
                 return await preferences.update(command)
 
-    @app.post(CHAT)
-    async def chat(request: Request) -> Report:
+    async def stream_chat(question: Question):
+        queue: asyncio.Queue[str | Report] = asyncio.Queue(maxsize=16)
+
+        async def produce():
+            if diagnosis.locked():
+                await queue.put(Report(status="busy"))
+                return
+            async with diagnosis:
+                report = await diagnose(service, question, queue.put)
+            await queue.put(report)
+
+        async with asyncio.TaskGroup() as group:
+            task = group.create_task(produce())
+            try:
+                while True:
+                    item = await queue.get()
+                    if isinstance(item, Report):
+                        yield item.model_dump_json() + "\n"
+                        return
+                    yield json.dumps({"delta": item}, ensure_ascii=False) + "\n"
+            finally:
+                task.cancel()
+
+    @app.post(CHAT, response_model=Report)
+    async def chat(request: Request) -> Report | StreamingResponse:
         raw = await payload(request, limit=16384)
         try:
             question = Question.model_validate_json(raw or b"")
         except ValidationError:
             raise HTTPException(422, "invalid_question") from None
+        if request.headers.get("accept") == "application/x-ndjson":
+            if not await verified(request):
+                raise HTTPException(403, "forbidden")
+            return StreamingResponse(
+                stream_chat(question),
+                media_type="application/x-ndjson",
+                headers={"X-Content-Type-Options": "nosniff"},
+            )
         if diagnosis.locked():
             return Report(status="busy")
         async with diagnosis:
             if not await verified(request):
                 raise HTTPException(403, "forbidden")
-            return await diagnose(service, question)
+            # A JSON client can disappear while waiting for the first model token.
+            async with asyncio.TaskGroup() as group:
+                generation = group.create_task(diagnose(service, question))
+                disconnect = group.create_task(request.receive())
+                await asyncio.wait(
+                    (generation, disconnect), return_when=asyncio.FIRST_COMPLETED
+                )
+                if generation.done():
+                    disconnect.cancel()
+                    return generation.result()
+                generation.cancel()
+                return Report(status="failed")
 
     @app.post(SERVICES)
     @app.post(LOGS)

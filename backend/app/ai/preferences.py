@@ -32,12 +32,25 @@ class Preferences(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: StrictBool
     model: str = Field(max_length=192)
+    reasoning: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def supported_levels(self):
+        for model, level in self.reasoning.items():
+            if level not in gemini.LEVELS.get(model, ()):
+                raise ValueError("invalid reasoning level")
+        return self
+
+    @property
+    def level(self) -> str:
+        return self.reasoning.get(self.model, "MINIMAL")
 
 
 class Command(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal["read", "refresh", "test", "enable", "select"]
     enabled: StrictBool | None = None
+    level: str | None = None
     model: str | None = Field(default=None, max_length=192)
 
     @model_validator(mode="after")
@@ -46,6 +59,10 @@ class Command(BaseModel):
             self.action == "select"
         ) != (self.model is not None):
             raise ValueError("invalid settings action")
+        if self.level is not None and self.level not in gemini.LEVELS.get(
+            self.model, ()
+        ):
+            raise ValueError("invalid reasoning level")
         if self.model not in (None, *gemini.MODELS) and not provider.valid_model(
             self.model
         ):
@@ -54,6 +71,7 @@ class Command(BaseModel):
 
 
 class State(Preferences):
+    levels: tuple[str, ...] = ()
     models: list[str] = Field(default_factory=list, max_length=256 + len(gemini.MODELS))
     status: Literal[
         "off",
@@ -93,7 +111,7 @@ def save(settings: Preferences):
     with NamedTemporaryFile(dir=target.parent, delete=False) as file:
         temporary = Path(file.name)
         try:
-            file.write(settings.model_dump_json().encode())
+            file.write(settings.model_dump_json(exclude_defaults=True).encode())
             file.close()
             temporary.replace(target)
         finally:
@@ -109,12 +127,15 @@ async def update(command: Command) -> State:
 
     def state(status):
         return State(
-            **current.model_dump(), status=status, models=[*models, *gemini.MODELS]
+            **current.model_dump(),
+            levels=gemini.LEVELS.get(current.model, ()),
+            status=status,
+            models=[*models, *gemini.MODELS],
         )
 
     try:
         if command.enabled is not None:
-            changed = Preferences(enabled=command.enabled, model=current.model)
+            changed = current.model_copy(update={"enabled": command.enabled})
             await asyncio.to_thread(save, changed)
             current = changed
         if not current.enabled and command.action in {"read", "enable"}:
@@ -134,7 +155,12 @@ async def update(command: Command) -> State:
         if not cloud and selected not in models:
             return state("missing")
         if command.model is not None:
-            changed = Preferences(enabled=current.enabled, model=selected)
+            reasoning = current.reasoning.copy()
+            if command.level is not None:
+                reasoning[selected] = command.level
+            changed = Preferences(
+                enabled=current.enabled, model=selected, reasoning=reasoning
+            )
             await asyncio.to_thread(save, changed)
             current = changed
         if cloud:

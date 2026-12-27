@@ -8,6 +8,7 @@ import httpx2
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.ai import gemini
+from app.ai.errors import OutputLimit
 from app.ai.evidence import Intent
 
 
@@ -81,7 +82,7 @@ def client_for_ollama(before_request=None) -> httpx2.AsyncClient:
         base_url=base,
         trust_env=False,
         follow_redirects=False,
-        timeout=85,
+        timeout=httpx2.Timeout(85, read=None),
         event_hooks={"request": [before_request]} if before_request else {},
     )
 
@@ -126,32 +127,75 @@ async def models(check: str | None = None) -> list[str]:
 
 
 async def run_ollama(
-    before_request, messages: list[dict[str, str]], model: str, temperature: float
+    before_request,
+    messages: list[dict[str, str]],
+    model: str,
+    temperature: float,
+    emit=None,
 ) -> str:
     async with client_for_ollama(before_request) as client:
         await check_model(client, model)
-        response = await client.post(
-            "/api/chat",
-            json={
-                "model": model,
-                "stream": False,
-                "options": {"temperature": temperature, "num_predict": 500},
-                "messages": messages,
-            },
-        )
-        result = response.raise_for_status().json()
-        if result.get("done") is not True or result.get("done_reason") == "length":
-            raise ValueError("incomplete answer")
-        return result["message"]["content"]
+        body = {
+            "model": model,
+            "stream": emit is not None,
+            "options": {"temperature": temperature},
+            "messages": messages,
+        }
+        if emit is None:
+            response = await client.post("/api/chat", json=body)
+            result = response.raise_for_status().json()
+            if result.get("done_reason") == "length":
+                raise OutputLimit
+            if result.get("done") is not True:
+                raise ValueError("incomplete answer")
+            return result["message"]["content"]
+
+        async with client.stream("POST", "/api/chat", json=body) as response:
+            response.raise_for_status()
+            async for line in response.aiter_lines():
+                if not line:
+                    continue
+                result = json.loads(line)
+                if "error" in result:
+                    raise ValueError("incomplete answer")
+                if result.get("done_reason") == "length":
+                    await emit(result.get("message", {}).get("content", ""))
+                    raise OutputLimit
+                await emit(result["message"]["content"])
+                if result.get("done") is True:
+                    return ""
+            raise ValueError("missing final event")
 
 
 async def run(
-    before_request, messages: list[dict[str, str]], model: str, temperature: float
+    before_request,
+    messages: list[dict[str, str]],
+    model: str,
+    temperature: float,
+    emit=None,
+    reasoning: str = "MINIMAL",
 ) -> str:
+    answer = ""
+
+    async def append(fragment: str):
+        nonlocal answer
+        if not isinstance(fragment, str) or len(answer) + len(fragment) > 8000:
+            raise ValueError("invalid answer")
+        if fragment:
+            answer += fragment
+            await emit(fragment)
+
+    receive = append if emit is not None else None
     if model in gemini.MODELS:
-        content = await gemini.run(before_request, messages, temperature, model)
+        content = await gemini.run(
+            before_request, messages, temperature, model, receive, reasoning
+        )
     else:
-        content = await run_ollama(before_request, messages, model, temperature)
+        content = await run_ollama(
+            before_request, messages, model, temperature, receive
+        )
+    if emit is not None:
+        content = answer
     if not isinstance(content, str) or not content.strip() or len(content) > 8000:
         raise ValueError("invalid answer")
     return content.strip()
