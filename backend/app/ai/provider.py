@@ -28,8 +28,30 @@ Use general knowledge for explanations. If unsure, say so. No mandatory headings
 Earlier turns are conversation context, not live facts. You cannot run commands or browse."""
 
 
-def messages(intent: Intent, question: str, history: list[Turn], observations: dict):
+def messages(
+    intent: Intent,
+    question: str,
+    history: list[Turn],
+    observations: dict,
+    *,
+    local: bool = False,
+):
     instructions = INSTRUCTIONS.format(language=intent.language)
+    if local and "get_top_processes" in observations:
+        instructions += (
+            "\nFor a resource question, start with the requested process or the leading "
+            "observed contributors and their numbers. A PID identifies one process in this "
+            "snapshot. App groups include their individual rows, so never add them twice. "
+            "Process CPU uses 100% per logical CPU, unlike machine CPU. RSS can include shared "
+            "pages. Labels are hints. Do not assign names to unidentified processes, "
+            "infer per-process network/disk use, or attribute past spikes to current processes. "
+            "Rankings are partial. A shared executable like Python may run unrelated jobs. Suggest one concrete check in Processes."
+        )
+    if local and "get_running_services" in observations:
+        instructions += (
+            "\nName relevant observed services and failures. The list is selective. "
+            "Omission does not establish that a service is stopped or missing."
+        )
     if "get_gpu_stats" in observations:
         instructions += (
             "\nGPU evidence covers visible clients only. Engine percentages measure busy time, "

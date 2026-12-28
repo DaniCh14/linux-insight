@@ -6,6 +6,7 @@ import unicodedata
 from datetime import UTC, datetime
 from typing import NamedTuple
 
+from app.ai import local as details
 from app.ai.journal import summarize_journal
 from app.collectors.gpu import GPU_APPS, UNKNOWN
 from app.schemas.details import GPU, Graphics
@@ -79,7 +80,7 @@ def model_latency(words: set[str]) -> bool:
     return bool(timing and (model or (request and first)))
 
 
-def intent(question: str) -> Intent:
+def intent(question: str, *, on_device: bool = False) -> Intent:
     normalized = unicodedata.normalize("NFD", question.lower())
     plain = "".join(c for c in normalized if not unicodedata.combining(c))
     words = set(re.findall("[a-z]+", plain))
@@ -260,6 +261,8 @@ def intent(question: str) -> Intent:
             "get_top_processes",
             "get_performance_history",
         ]
+    if on_device and not latency:
+        topics = details.select_topics(plain, words, topics)
     # Explicit technical requests take precedence over conversational wording.
     technical = "get_system_logs" in topics or words.intersection(
         {
@@ -403,6 +406,13 @@ def gpu_fields(device: GPU, *, local: bool) -> dict:
     for key in sorted(engines, key=engines.__getitem__, reverse=True):
         fields[GPU_ENGINES[key] + "_%"] = round(engines[key], 1)
     if local:
+        for label, amount in (
+            ("resident_shared_MiB", device.resident_bytes),
+            ("VRAM_used_MiB", device.vram_used_bytes),
+            ("VRAM_total_MiB", device.vram_total_bytes),
+        ):
+            if amount is not None:
+                fields[label] = round(amount / 2**20, 1)
         # Project only fixed labels, even if an upstream source is malformed.
         top = sorted(
             (
@@ -448,7 +458,9 @@ def gpu_evidence(service: MetricsService, now: datetime, *, local: bool) -> dict
     return evidence
 
 
-async def read(service: MetricsService, name: str, *, local: bool = False) -> dict:
+async def read(
+    service: MetricsService, name: str, *, local: bool = False, question: str = ""
+) -> dict:
     now = datetime.now(UTC)
     if name == "get_gpu_stats":
         return gpu_evidence(service, now, local=local)
@@ -465,6 +477,8 @@ async def read(service: MetricsService, name: str, *, local: bool = False) -> di
             "active": sum(u.state == "active" for u in result.units),
             "failed": sum(u.state == "failed" for u in result.units),
         }
+        if local:
+            counts.update(details.services(result, question))
         return {
             now.isoformat(timespec="seconds"): counts
             | {"partial": result.limited or result.truncated}
@@ -481,6 +495,8 @@ async def read(service: MetricsService, name: str, *, local: bool = False) -> di
                 summary[key + "_min_max_%"] = [round(min(rates)), round(max(rates))]
         if not summary:
             return {}
+        if local:
+            summary.update(details.history(rows, page.alerts, now))
         at = datetime.fromtimestamp(rows[-1].end_ms / 1000, UTC)
         return {
             at.isoformat(timespec="seconds"): summary
@@ -497,13 +513,29 @@ async def read(service: MetricsService, name: str, *, local: bool = False) -> di
         "get_battery_info": [("battery", m.batteries, 20)],
         "get_top_processes": [("processes", m.processes, 10)],
     }
+    if local:
+        sources["get_cpu_usage"].append(("processor", m.processor, 5))
+        sources["get_cpu_temperature"] = [("cpu sensors", m.sensors, 10)]
+        sources["get_disk_usage"].append(("SSD", m.drives, 5))
+        sources["get_memory_info"].append(("modules", m.modules, 40))
     evidence = {}
     for label, sample, limit in sources[name]:
         if (
-            sample.value is not None
-            and 0 <= (now - sample.measured_at).total_seconds() <= limit
-            and (data := summarize(name, sample.value))
+            sample.value is None
+            or not 0 <= (now - sample.measured_at).total_seconds() <= limit
         ):
+            continue
+        if local and name == "get_top_processes":
+            data = details.processes(sample.value, question)
+        else:
+            data = (
+                {}
+                if label in {"processor", "SSD", "modules"}
+                else summarize(name, sample.value) or {}
+            )
+            if local:
+                data.update(details.hardware(label, sample.value))
+        if data:
             evidence[label + " " + sample.measured_at.isoformat(timespec="seconds")] = (
                 data
             )

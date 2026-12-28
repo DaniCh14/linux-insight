@@ -64,9 +64,15 @@ def format_evidence(data: dict) -> str:
 
 class Session:
     def __init__(
-        self, service: MetricsService, topics: list[str], *, local: bool = False
+        self,
+        service: MetricsService,
+        topics: list[str],
+        *,
+        local: bool = False,
+        question: str = "",
     ):
         self.local = local
+        self.question = question if local else ""
         self.service = service
         self.topics = topics
         self.events: list[Event] = []
@@ -98,7 +104,12 @@ class Session:
                         event.outcome = "cached"
                     else:
                         async with asyncio.timeout(4):
-                            data = await read(self.service, name, local=self.local)
+                            data = await read(
+                                self.service,
+                                name,
+                                local=self.local,
+                                question=self.question,
+                            )
                         if data:
                             self.cache[name] = data
                         event.outcome = "ok" if data else "unavailable"
@@ -130,9 +141,10 @@ async def diagnose(service: MetricsService, question: Question, emit=None) -> Re
         for turn in question.history
         if privacy.safe(turn.question) and privacy.safe(turn.answer.replace("\n", " "))
     ]
-    request = intent(question.question)
+    local = settings.model not in gemini.MODELS
+    request = intent(question.question, on_device=local)
     topics = request.topics
-    session = Session(service, topics, local=settings.model not in gemini.MODELS)
+    session = Session(service, topics, local=local, question=question.question)
     try:
         observations = {}
         for name in topics:
@@ -140,7 +152,9 @@ async def diagnose(service: MetricsService, question: Question, emit=None) -> Re
             observations[name] = session.cache.get(name, outcome)
         answer = await provider.run(
             session.before_request,
-            provider.messages(request, question.question, history, observations),
+            provider.messages(
+                request, question.question, history, observations, local=local
+            ),
             settings.model,
             request.temperature,
             emit,
