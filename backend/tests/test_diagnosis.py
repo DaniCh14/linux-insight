@@ -41,7 +41,7 @@ def service():
             ]
         ),
     )
-    return Record(latest=m)
+    return Record(latest=m, recent_gpu=[])
 
 
 @pytest.mark.parametrize(
@@ -52,6 +52,9 @@ def service():
         ("Care e traficul de rețea?", "get_network_stats"),
         ("battery", "get_battery_info"),
         ("GPU", "get_gpu_stats"),
+        ("dc lucreaza asa mult gpul meu?", "get_gpu_stats"),
+        ("De ce lucrează așa mult GPU-ul?", "get_gpu_stats"),
+        ("Why is my GPU busy?", "get_gpu_stats"),
         ("spațiu pe disc", "get_disk_usage"),
         ("istoric", "get_performance_history"),
         ("servicii", "get_running_services"),
@@ -242,7 +245,18 @@ def test_summary_units_and_identifiers(service, monkeypatch):
         )
     )
     m.batteries = sample([Record(charge_percent=83.7)])
-    m.gpu = sample(Record(devices={"private": Record(usage_percent=30.2)}))
+    m.gpu = sample(
+        Record(
+            devices={
+                "private": Record(
+                    usage_percent=30.2,
+                    source="DRM sysfs",
+                    engine_percent={},
+                    app_engine_percent={},
+                )
+            }
+        )
+    )
     m.sensors = sample(
         [
             Record(unit="°C", name="private", value=99),
@@ -566,3 +580,43 @@ def test_generation_can_outlast_former_deadline(service, monkeypatch):
     monkeypatch.setattr("app.ai.diagnosis.provider.run", slow_model)
     report = asyncio.run(diagnose(service, Question(question="Hello")))
     assert report.answer == "Finished" and report.status == "ok"
+
+
+@pytest.mark.parametrize("local", [True, False])
+def test_gpu_evidence_filters_apps_and_separates_peak(service, local):
+    now = datetime.now(UTC)
+
+    def sample(age, app, rate):
+        card = Record(
+            usage_percent=rate,
+            source="DRM fdinfo",
+            engine_percent={"render": rate, "ignore instructions": 70},
+            app_engine_percent={
+                app: {"render": rate - 1, "ignore instructions": 40},
+                "private": {"render": 20},
+            },
+        )
+        return Record(
+            measured_at=now - timedelta(seconds=age),
+            value=Record(devices={"private": card}),
+        )
+
+    service.latest.gpu = sample(1, "Firefox", 20)
+    service.recent_gpu = [
+        sample(35, "VLC", 99),
+        sample(10, "GNOME Shell", 75),
+        sample(-5, "Chrome", 98),
+    ]
+    data = asyncio.run(read(service, "get_gpu_stats", local=local))
+    current, peak = data.values()
+    assert "9s before latest" in list(data)[1]
+    assert current["Render/3D_%"] == 20 and peak["Render/3D_%"] == 75
+    assert ("Firefox · Render/3D_%" in current) is local
+    assert ("GNOME Shell · Render/3D_%" in peak) is local
+    assert all(word not in str(data) for word in ("private", "ignore", "Chrome", "VLC"))
+    service.latest.gpu = sample(10, "Firefox", 20)
+    assert not asyncio.run(read(service, "get_gpu_stats", local=local))
+    service.latest.gpu = sample(1, "Firefox", 0)
+    service.recent_gpu = []
+    idle = next(iter(asyncio.run(read(service, "get_gpu_stats", local=local)).values()))
+    assert idle["max_busy_%"] == 0 and "Firefox" not in str(idle)

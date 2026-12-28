@@ -876,3 +876,59 @@ def test_disconnected_chat_releases_generation_slot(client, monkeypatch, accept)
         content='{"question":"Hello"}',
     )
     assert response.json()["status"] == "disabled"
+
+
+@pytest.mark.parametrize("model", ["local:7b", "gemini-helium"])
+def test_gpu_chat_evidence_by_provider(client, service, monkeypatch, model):
+    import json
+
+    from app.ai import preferences, provider
+    from app.schemas.details import GPU, Graphics
+    from app.schemas.metrics import Reading
+
+    preferences.save(preferences.Preferences(enabled=True, model=model))
+    monkeypatch.setattr("app.api.main.HOST", "testclient")
+    monkeypatch.setattr("app.api.main.dashboard_owner", lambda *_: True)
+    card = GPU(
+        model="private",
+        integrated=True,
+        source="DRM fdinfo",
+        usage_percent=45,
+        engine_percent={"video": 45},
+        app_engine_percent={"Firefox": {"video": 42}},
+        shared_bytes=None,
+        resident_bytes=None,
+        reserved_used_bytes=None,
+        reserved_total_bytes=None,
+        vram_used_bytes=None,
+        vram_total_bytes=None,
+    )
+    service.latest.gpu = Reading[Graphics](
+        measured_at=datetime.now(UTC),
+        value=Graphics(devices={"card0": card}),
+        error=None,
+    )
+    assert "app_engine_percent" not in client.get(METRICS).text
+    prompts = []
+
+    async def run(before, messages, selected, temperature, emit, level):
+        prompts.append(messages[0]["content"])
+        await emit("Video")
+        return "Video"
+
+    monkeypatch.setattr(provider, "run", run)
+    result = client.post(
+        "/api/v1/chat",
+        headers=ORIGIN
+        | {"Content-Type": "text/plain", "Accept": "application/x-ndjson"},
+        content=json.dumps(
+            {"question": "dc lucreaza asa mult gpul meu?", "model": model}
+        ),
+    )
+    first, report = map(json.loads, result.text.splitlines())
+    assert first == {"delta": "Video"} and report["status"] == "ok"
+    (event,) = report["events"]
+    assert event["name"] == "get_gpu_stats"
+    for text in [event["evidence"], prompts[0]]:
+        assert "Video" in text and "45" in text and "private" not in text
+        assert ("Firefox" in text) == (model == "local:7b")

@@ -30,6 +30,23 @@ Earlier turns are conversation context, not live facts. You cannot run commands 
 
 def messages(intent: Intent, question: str, history: list[Turn], observations: dict):
     instructions = INSTRUCTIONS.format(language=intent.language)
+    if "get_gpu_stats" in observations:
+        instructions += (
+            "\nGPU evidence covers visible clients only. Engine percentages measure busy time, "
+            "not shares to add. Render/3D, Video, Copy and Compute are engines, never processes. "
+            "They suggest drawing or desktop composition, video processing, data transfers "
+            "and computation respectively. Unidentified clients are a group. Do not infer "
+            "a specific app, site, tab or AI task from CPU, RAM or engine alone. "
+            "Never judge safety or normality from utilization alone."
+        )
+        instructions += (
+            "\nAnswer the GPU part in four short sentences in the requested language. "
+            "1. Start with the leading visible app, its engine busy percentage and UTC time, "
+            "or state when the app is unidentified. 2. Explain the likely work as a hypothesis. "
+            "3. If a higher peak is present, name its contributor separately and use its "
+            "provided time. 4. Suggest one check in Linux Insight's GPU & Graphics, "
+            "such as pausing playback if Video is busy. Do not predict the result as certain."
+        )
     if "get_system_logs" in observations:
         instructions += (
             "\nJournal evidence contains categorized summaries of accessible events, "

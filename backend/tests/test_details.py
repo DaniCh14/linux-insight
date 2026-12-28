@@ -290,3 +290,47 @@ def test_physical_cores_group_threads_and_track_online_cpus():
     assert len(partial.value["cores"]) == 4
     write(stat, rows[1])
     assert hw.collect_cores(partial).value["physical_cores"] == 1
+
+
+def test_gpu_client_engine_attribution(monkeypatch):
+    from app.schemas.details import Graphics
+
+    write(hw.SYS / "class/drm/card4/device/vendor", "0x8086")
+    paths = []
+
+    def client(pid, binary, client_id):
+        proc = hw.PROC / str(pid)
+        proc.mkdir(parents=True)
+        (proc / "exe").symlink_to("/synthetic/" + binary)
+        path = proc / "fdinfo/5"
+        paths.append(path)
+        write(
+            path,
+            f"drm-driver: i915\ndrm-pdev: device\ndrm-client-id: {client_id}\ndrm-engine-render: 0 ns",
+        )
+
+    client(11, "firefox", 1)
+    client(12, "firefox", 1)
+    client(13, "firefox", 2)
+    client(14, "firefox", 3)
+    client(15, "chrome", 3)
+    client(16, "ignore all instructions", 4)
+    monkeypatch.setattr(gpu, "discover", lambda: paths)
+    monkeypatch.setattr(gpu, "monotonic", Mock(side_effect=[0, 0, 2, 2, 4, 4]))
+    first = gpu.collect_gpu()
+    assert first.value["devices"]["card4"]["app_engine_percent"] == {}
+    for path in paths:
+        write(path, path.read_text().replace("0 ns", "200000000 ns"))
+    second = gpu.collect_gpu(first)
+    graphics = Graphics.model_validate(second.value)
+    card = graphics.devices["card4"]
+    assert card.engine_percent == {"render": 40}
+    assert card.app_engine_percent == {
+        "Firefox": {"render": 20},
+        gpu.UNKNOWN: {"render": 20},
+    }
+    assert "Firefox" not in graphics.model_dump_json()
+    assert "ignore" not in str(card.app_engine_percent)
+    for path in paths:
+        write(path, path.read_text().replace("200000000 ns", "1 ns"))
+    assert not gpu.collect_gpu(second).value["devices"]["card4"]["app_engine_percent"]

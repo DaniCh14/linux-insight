@@ -50,6 +50,9 @@ class Drives(Response):
 
 
 class GPU(Response):
+    app_engine_percent: dict[str, dict[str, Rate]] = Field(
+        default_factory=dict, exclude=True
+    )
     engine_percent: dict[str, Rate] = Field(default_factory=dict)
     integrated: bool
     model: str | None

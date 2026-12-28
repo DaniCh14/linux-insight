@@ -7,6 +7,8 @@ from datetime import UTC, datetime
 from typing import NamedTuple
 
 from app.ai.journal import summarize_journal
+from app.collectors.gpu import GPU_APPS, UNKNOWN
+from app.schemas.details import GPU, Graphics
 from app.services import systemd
 from app.services.history import usage
 from app.services.metrics import MetricsService
@@ -15,7 +17,7 @@ TOPICS = {
     "get_cpu_usage": "cpu procesor procesorul procesorului processor",
     "get_cpu_temperature": "temperatura temperaturi temperature thermal hot incalzeste overheating",
     "get_memory_info": "ram swap memory memoria memorie memoriei",
-    "get_gpu_stats": "gpu graphics grafica video",
+    "get_gpu_stats": "gpu gpul gpului igpu igpul graphics grafica video",
     "get_top_processes": "proces procese procesele process processes apps aplicatii aplicatie consumes consuma",
     "get_disk_usage": "disk disc discul ssd storage spatiu filesystem",
     "get_network_stats": "network traffic internet retea reteaua trafic wifi",
@@ -209,7 +211,31 @@ def intent(question: str) -> Intent:
             "actual",
         }
     )
-    if not words.intersection(local) and (conceptual or not metric):
+    gpu_activity = "get_gpu_stats" in topics and words.intersection(
+        {
+            "lucreaza",
+            "solicitat",
+            "foloseste",
+            "utilizeaza",
+            "incarcat",
+            "mult",
+            "mare",
+            "intens",
+            "ridicat",
+            "ridicata",
+            "incarca",
+            "using",
+            "busy",
+            "spiking",
+            "solicita",
+            "utilizarea",
+            "folosit",
+        }
+    )
+    if not words.intersection(local) and (
+        (conceptual and not (gpu_activity and "de ce" in plain))
+        or not (metric or gpu_activity)
+    ):
         topics = []
     latency = model_latency(words)
     if (
@@ -316,14 +342,6 @@ def summarize(name, value):
             ]
             if temps:
                 return {"peak_°C": round(max(temps))}
-        case "get_gpu_stats":
-            rates = [
-                g.usage_percent
-                for g in value.devices.values()
-                if g.usage_percent is not None
-            ]
-            if rates:
-                return {"max_busy_%": round(max(rates))}
         case "get_battery_info":
             charges = [b.charge_percent for b in value if b.charge_percent is not None]
             if charges:
@@ -351,8 +369,89 @@ def summarize(name, value):
                 }
 
 
+GPU_ENGINES = {
+    "render": "Render/3D",
+    "video": "Video",
+    "copy": "Copy",
+    "video-enhance": "Video enhancement",
+    "compute": "Compute",
+}
+
+
+def busiest(graphics: Graphics) -> GPU | None:
+    return max(
+        (
+            device
+            for device in graphics.devices.values()
+            if device.usage_percent is not None
+        ),
+        key=lambda device: device.usage_percent,
+        default=None,
+    )
+
+
+def gpu_fields(device: GPU, *, local: bool) -> dict:
+    fields = {
+        "max_busy_%": round(device.usage_percent, 1),
+        "measurement": "busiest visible engine"
+        if device.source.startswith("DRM fdinfo")
+        else "device busy",
+    }
+    engines = {
+        key: rate for key, rate in device.engine_percent.items() if key in GPU_ENGINES
+    }
+    for key in sorted(engines, key=engines.__getitem__, reverse=True):
+        fields[GPU_ENGINES[key] + "_%"] = round(engines[key], 1)
+    if local:
+        # Project only fixed labels, even if an upstream source is malformed.
+        top = sorted(
+            (
+                (rate, app, GPU_ENGINES[key])
+                for app, rates in device.app_engine_percent.items()
+                if app == UNKNOWN or app in GPU_APPS.values()
+                for key, rate in rates.items()
+                if key in engines and round(rate, 1) > 0
+            ),
+            reverse=True,
+        )
+        for rate, app, engine in top[:3]:
+            fields[f"{app} · {engine}_%"] = round(rate, 1)
+        if not top:
+            fields["visible_apps"] = "no attributable activity"
+    return fields
+
+
+def gpu_evidence(service: MetricsService, now: datetime, *, local: bool) -> dict:
+    sample = service.latest.gpu
+    if not sample.value or not 0 <= (now - sample.measured_at).total_seconds() <= 8:
+        return {}
+    current = busiest(sample.value)
+    if current is None:
+        return {}
+    evidence = {
+        "gpu latest " + sample.measured_at.isoformat(timespec="seconds"): gpu_fields(
+            current, local=local
+        )
+    }
+    peak = current
+    at = sample.measured_at
+    for previous in service.recent_gpu:
+        if not 0 <= (now - previous.measured_at).total_seconds() <= 30:
+            continue
+        candidate = busiest(previous.value)
+        if candidate and candidate.usage_percent > peak.usage_percent:
+            peak, at = candidate, previous.measured_at
+    if peak is not current:
+        seconds = round((sample.measured_at - at).total_seconds())
+        label = f"gpu higher peak {seconds}s before latest at {at.isoformat(timespec='seconds')}"
+        evidence[label] = gpu_fields(peak, local=local)
+    return evidence
+
+
 async def read(service: MetricsService, name: str, *, local: bool = False) -> dict:
     now = datetime.now(UTC)
+    if name == "get_gpu_stats":
+        return gpu_evidence(service, now, local=local)
     end = int(now.timestamp() * 1000)
     if name in {"get_running_services", "get_system_logs"}:
         logs = name == "get_system_logs"
@@ -396,7 +495,6 @@ async def read(service: MetricsService, name: str, *, local: bool = False) -> di
         "get_disk_usage": [("root", m.disk, 40)],
         "get_network_stats": [("network", m.network, 5)],
         "get_battery_info": [("battery", m.batteries, 20)],
-        "get_gpu_stats": [("gpu", m.gpu, 8)],
         "get_top_processes": [("processes", m.processes, 10)],
     }
     evidence = {}
