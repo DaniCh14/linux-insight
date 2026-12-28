@@ -14,7 +14,7 @@ import { useMetrics } from '../hooks/useMetrics'
 const titles: Partial<Record<Page, string>> = {
   Settings: 'Settings & Preferences',
   'Power & Thermals': 'Power & Thermals · Sensors',
-  'Storage & Disks': 'Storage & Disks · Network',
+  'Storage & Disks': 'Storage & Network',
 }
 const palette = {
   Neutral: ['#ededed', '#202020'],
@@ -54,7 +54,7 @@ export function Dashboard() {
     'Root disk /': 'Amber',
   })
   const { data, history, state, refresh } = useMetrics(interval)
-  const monitor = page === 'CPU & RAM' || page === 'GPU & Graphics'
+  const monitor = page === 'CPU & RAM' || page === 'GPU & Graphics' || page === 'Storage & Disks'
   const status = {
     loading: data ? 'Refreshing measurements…' : 'Loading measurements…',
     fresh: 'Live · Every ' + interval + ' s',
@@ -89,7 +89,7 @@ export function Dashboard() {
         {monitor && data && (
           <HardwareMonitor
             key={page}
-            cpu={page === 'CPU & RAM'}
+            page={page}
             data={data}
             history={history}
             status={state === 'fresh' ? 'Live' : status[state]}
@@ -208,13 +208,7 @@ export function Dashboard() {
         {page === 'History & Alerts' && <History />}
         {page === 'Services' && <Services online={state === 'fresh'} />}
         <Diagnostics active={page === 'Diagnostics'} online={state === 'fresh'} retry={state === 'offline' ? refresh : undefined} />
-        {data && (page === 'Power & Thermals' || page === 'Storage & Disks') && (
-          <Hardware
-            page={page}
-            data={data}
-            history={history}
-          />
-        )}
+        {data && page === 'Power & Thermals' && <Hardware data={data} />}
         {data && page === 'Processes' && (
           <Processes
             key={initialSearch}

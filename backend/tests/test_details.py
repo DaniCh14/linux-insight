@@ -41,9 +41,12 @@ def test_rates(monkeypatch):
     monkeypatch.setattr(hw, "monotonic", Mock(side_effect=[1, 3, 4, 5, 6]))
     first = hw.collect_drives()
     assert first.value["devices"]["example"]["status"] == "warming_up"
+    assert first.value["devices"]["example"]["capacity_bytes"] is None
+    write(path / "size", 2048)
     data.read_bytes = 7
     second = hw.collect_drives(first)
     row = second.value["devices"]["example"]
+    assert row["capacity_bytes"] == 2**20
     assert row["read_bps"] == 2 and row["write_bps"] == 0
     data.read_bytes = 0
     assert (
@@ -59,7 +62,15 @@ def test_rates(monkeypatch):
         "net_io_counters",
         lambda **kw: {"x": SimpleNamespace(bytes_recv=0, bytes_sent=0)},
     )
-    assert network.collect_network().value.interfaces["x"].speed_bits_per_second is None
+    item = network.collect_network().value.interfaces["x"]
+    assert item.speed_bits_per_second is None and item.connected is None
+    adapter = hw.SYS / "class/net/x"
+    (adapter / "wireless").mkdir(parents=True)
+    monkeypatch.setattr(hw, "wireless_rate", lambda _: 300000000)
+    for carrier in (0, 1):
+        write(adapter / "carrier", carrier)
+        item = network.collect_network().value.interfaces["x"]
+        assert item.connected is bool(carrier) and item.wireless
 
 
 def test_core_and_graphics(monkeypatch):

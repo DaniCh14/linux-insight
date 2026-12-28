@@ -39,6 +39,7 @@ class Sensor(Response):
 
 
 class Drive(Response):
+    capacity_bytes: Bytes | None = None
     model: str | None
     read_bps: Rate | None
     write_bps: Rate | None

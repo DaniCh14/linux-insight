@@ -116,8 +116,8 @@ The aggregate GET and WebSocket return these additional timestamped readings. Mi
 | Source | Interval | Interpretation |
 | --- | --- | --- |
 | processor | 1 s | Estimated time since boot, UTC boot timestamp, uptime source and logical CPU deltas from procfs. `physical_cores` counts distinct sysfs `topology/core_cpus_list` groups for online CPUs and is null if topology is incomplete. It refreshes every 30 seconds or when the online CPU set changes. CPUFreq policy lists identify shared clocks. The scaling frequency is reported in MHz |
-| drives | 1 s | Non-rotational whole devices with a device link in sysfs. The read_bps and write_bps fields use bytes per second from monotonic counter deltas. Removable flash can also qualify |
-| network | 1 s | Driver and PCI model where available. Link speed in bits/s uses psutil or the Wireless Extensions transmit rate. Traffic can include local transfers |
+| drives | 1 s | Non-rotational whole devices with a device link in sysfs. The read_bps and write_bps fields use bytes per second from monotonic counter deltas. Removable flash can also qualify. Optional capacity_bytes uses the whole block device size in 512-byte sectors |
+| network | 1 s | Driver and PCI model where available. Link speed in bits/s uses psutil or the Wireless Extensions transmit rate. Traffic can include local transfers. The wireless flag reflects sysfs wireless or phy80211 entries. The connected field reports carrier state or null when unreadable |
 | gpu | 2 s | DRM sysfs and visible Intel i915 or xe clients. Client descriptors are rediscovered every 30 s. The fallback estimates the busiest engine class from engine-time deltas, capped at 100% |
 | processes | 3 s | Linux process name, PID, start ticks, RSS in bytes and CPU time delta divided by elapsed time. One fully occupied logical CPU is 100%. Multithreaded processes may exceed 100% |
 | sensors | 3 s | Dynamic hwmon temperature and fan inputs. Zero RPM is a valid reading |

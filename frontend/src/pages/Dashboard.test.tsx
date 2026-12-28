@@ -634,3 +634,41 @@ test('groups sibling threads and pauses only the selected hardware view', () => 
   expect(screen.getByLabelText('CPU history').getAttribute('aria-valuemax')).toBe('0')
   expect(sockets).toHaveLength(1)
 })
+
+test('storage distinguishes root space, physical capacity, adapter state and paused readings', () => {
+  const sample = structuredClone(snapshot)
+  sample.drives = { ...ok, value: { devices: {
+    nvme2n1: { model: 'Sample SSD', capacity_bytes: 1e12, read_bps: 0, write_bps: 1024, status: 'ok' },
+    disk2: { model: 'Other drive', read_bps: null, write_bps: null, status: 'warming_up' },
+  } } }
+  const adapters = sample.network.value!.interfaces
+  adapters.test0!.connected = false
+  adapters.wifi1 = { ...adapters.test0!, wireless: true, connected: true,
+    speed_bits_per_second: 117e6, model: 'sample-driver · 1234:ABCD' }
+  render(<Dashboard />)
+  sockets[0]!.sendSample(sample)
+  fireEvent.click(screen.getByLabelText('Storage & Disks'))
+  screen.getByText('Storage & Network')
+  screen.getByText('1 TB')
+  screen.getByText('256 B free')
+  screen.getByText('50.0%')
+  screen.getByText('Connected')
+  screen.getByText('1234:ABCD')
+  screen.getByText('117')
+  expect(screen.queryByLabelText('Chart range')).toBeNull()
+  fireEvent.click(screen.getByLabelText('Pause display'))
+  adapters.wifi1.speed_bits_per_second = 150e6
+  sample.cpu.measured_at = '2026-01-01T10:20:31Z'
+  sockets[0]!.sendSample(sample)
+  screen.getByText('117')
+  fireEvent.click(screen.getByLabelText('Resume display'))
+  screen.getByText('150')
+  fireEvent.change(screen.getByLabelText('Network adapter'), { target: { value: 'test0' } })
+  screen.getByText('Disconnected')
+  fireEvent.change(screen.getByLabelText('Drive'), { target: { value: 'disk2' } })
+  screen.getByRole('heading', { name: 'Other drive' })
+  expect(screen.getAllByText('Warming up')).toHaveLength(2)
+  sockets[0]!.sendSample(snapshot)
+  screen.getByText('State unknown')
+  expect(screen.queryByLabelText('Drive')).toBeNull()
+})

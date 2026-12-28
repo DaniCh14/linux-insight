@@ -4,6 +4,8 @@ const count = z.number().nonnegative()
 const status = z.enum(['ok', 'warming_up', 'counter_reset', 'invalid_interval'])
 const capacity = z.object({ total_bytes: count, available_bytes: count })
 const networkInterface = z.object({
+  connected: z.boolean().nullish(),
+  wireless: z.boolean().optional(),
   speed_bits_per_second: count.nullable(),
   model: z.string().nullable(),
   received_bytes: count,
@@ -85,7 +87,7 @@ export const metrics = z.object({
   ),
   drives: sample(
     z.object({
-      devices: z.record(name, z.object({ model, read_bps: number, write_bps: number, status })),
+      devices: z.record(name, z.object({ model, capacity_bytes: count.nullish(), read_bps: number, write_bps: number, status })),
     }),
   ),
   cpu: sample(

@@ -7,9 +7,8 @@ import {
   Fan,
   Thermometer,
 } from 'lucide-react'
-import type { History } from '../hooks/useMetrics'
 import type { Metrics } from '../types/metrics'
-import { Timestamp, Traffic, ResourceCard, rate, failure } from './Metrics'
+import { Timestamp, rate, failure } from './Metrics'
 
 const pct = (v: number | null) => (v === null ? 'Unavailable' : v.toFixed(1) + '%')
 function BatteryIcon({ level }: { level: number | null | undefined }) {
@@ -137,32 +136,8 @@ export function formatUptime(seconds: number | null) {
   )
 }
 
-export function Hardware({
-  data,
-  history,
-  page,
-}: {
-  data: Metrics
-  history: History
-  page: 'Power & Thermals' | 'Storage & Disks'
-}) {
-  const { sensors, batteries, drives, network } = data
-  if (page === 'Storage & Disks')
-    return (
-      <div className="hardware">
-        <ResourceCard resource="Root disk /" data={data} history={history} />
-        <Traffic sample={network} />
-        <Drives sample={drives} />
-        <Detail
-          title="Network adapters"
-          at={network.measured_at}
-          items={Object.entries(network.value?.interfaces ?? {}).map(([name, item]) => [
-            name,
-            item.model ?? 'Unavailable',
-          ])}
-        />
-      </div>
-    )
+export function Hardware({ data }: { data: Metrics }) {
+  const { sensors, batteries } = data
   function sensorPanel(unit: '°C' | 'RPM') {
     return (
       <Detail

@@ -6,6 +6,7 @@ import { BootTime, formatUptime } from './Hardware'
 import { Chart, Trace, windowPositions } from './Chart'
 import { Timestamp, ResourceCard, bytes, failure } from './Metrics'
 import '../styles/monitor.css'
+import { StorageNetwork } from './StorageNetwork'
 
 type Snapshot = { data: Metrics; history: History }
 type Panel = Snapshot & { seconds: number }
@@ -39,23 +40,31 @@ function windowHistory(history: History, seconds: number) {
 export function HardwareMonitor({
   data,
   history,
-  cpu,
+  page,
   status,
   retry,
-}: Snapshot & { cpu: boolean; status: string; retry?: () => void }) {
+}: Snapshot & {
+  page: 'CPU & RAM' | 'GPU & Graphics' | 'Storage & Disks'
+  status: string
+  retry?: () => void
+}) {
+  const cpu = page === 'CPU & RAM'
+  const storage = page === 'Storage & Disks'
   const [paused, pause] = useState<Snapshot>()
   const [seconds, setSeconds] = useState(60)
   const current = paused ?? { data, history }
   const panel = { data: current.data, history: windowHistory(current.history, seconds), seconds }
   const processor = panel.data.processor
   return (
-    <div className={'monitor ' + (cpu ? 'processor' : 'graphics')}>
+    <div className={'monitor ' + (cpu ? 'processor' : storage ? 'storage' : 'graphics')}>
       <header>
         <h1>
           {cpu ? (
             <>
               <Cpu /> CPU &amp; RAM
             </>
+          ) : storage ? (
+            'Storage & Network'
           ) : (
             'GPU & Graphics'
           )}
@@ -75,17 +84,19 @@ export function HardwareMonitor({
           {paused ? 'Paused' + (status === 'Live' ? '' : ' · ' + status) : status}
         </span>
         {retry && <button onClick={retry}>Retry</button>}
-        <select
-          aria-label="Chart range"
-          value={seconds}
-          onChange={(e) => setSeconds(Number(e.target.value))}
-        >
-          {[60, 30, 15].map((n) => (
-            <option key={n} value={n}>
-              Last {n} seconds
-            </option>
-          ))}
-        </select>
+        {!storage && (
+          <select
+            aria-label="Chart range"
+            value={seconds}
+            onChange={(e) => setSeconds(Number(e.target.value))}
+          >
+            {[60, 30, 15].map((n) => (
+              <option key={n} value={n}>
+                Last {n} seconds
+              </option>
+            ))}
+          </select>
+        )}
         <button
           aria-label={paused ? 'Resume display' : 'Pause display'}
           onClick={() => pause(paused ? undefined : { data, history })}
@@ -93,7 +104,13 @@ export function HardwareMonitor({
           {paused ? <Play /> : <Pause />}
         </button>
       </header>
-      {cpu ? <Processor {...panel} /> : <Graphics {...panel} />}
+      {storage ? (
+        <StorageNetwork data={current.data} />
+      ) : cpu ? (
+        <Processor {...panel} />
+      ) : (
+        <Graphics {...panel} />
+      )}
     </div>
   )
 }

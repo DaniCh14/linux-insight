@@ -200,7 +200,10 @@ def collect_drives(previous=None):
                 else:
                     status = "ok"
                     read_rate, write_rate = r / elapsed, w / elapsed
+            # Linux block size is expressed in 512-byte sectors.
+            sectors = number(path / "size")
             devices[name] = {
+                "capacity_bytes": sectors * 512 if sectors and sectors > 0 else None,
                 "model": text(path / "device/model"),
                 "read": counter.read_bytes,
                 "write": counter.write_bytes,
@@ -242,6 +245,15 @@ def wireless_rate(name):
             return value if value > 0 else None
     except OSError:
         return None
+
+
+def link_state(name):
+    path = SYS / "class/net" / name
+    carrier = number(path / "carrier")
+    return {
+        "connected": bool(carrier) if carrier in (0, 1) else None,
+        "wireless": (path / "wireless").is_dir() or (path / "phy80211").exists(),
+    }
 
 
 def link(name, stats):
