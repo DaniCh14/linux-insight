@@ -93,24 +93,26 @@ def collect_sensors():
     return read_sample(read)
 
 
-def physical_core_count(names):
-    # All online threads of one core share the same system-wide sibling list.
-    groups = {
-        text(SYS / "devices/system/cpu" / name / "topology/core_cpus_list")
-        for name in names
-    }
-    return len(groups) if groups and None not in groups else None
+def core_types():
+    result = {}
+    for pmu, kind in (("cpu_core", "P"), ("cpu_atom", "E")):
+        cpus = text(SYS / "bus/event_source/devices" / pmu / "cpus")
+        for part in (cpus or "").split(","):
+            start, _, end = part.partition("-")
+            if start.isdecimal() and (end or start).isdecimal():
+                for index in range(int(start), int(end or start) + 1):
+                    result[f"cpu{index}"] = kind
+    return result
 
 
 def collect_cores(previous=None):
     def read():
         old = previous.value if previous else None
         baseline = old["times"] if old else {}
-        policies = (
-            {core["name"]: core["policy_cpus"] for core in old["cores"]} if old else {}
-        )
+        cached = {core["name"]: core for core in old["cores"]} if old else {}
         now = monotonic()
         refresh = not old or now >= old["refresh"]
+        kinds = core_types() if refresh else old["kinds"]
         times = {}
         cores = []
         for line in (text(PROC / "stat") or "").splitlines():
@@ -131,16 +133,25 @@ def collect_cores(previous=None):
             )
             policy = SYS / "devices/system/cpu" / name / "cpufreq"
             freq = number(policy / "scaling_cur_freq")
+            if refresh or name not in cached:
+                cached[name] = {
+                    "siblings": text(policy.parent / "topology/core_cpus_list"),
+                    "policy_cpus": text(policy / "related_cpus"),
+                    "max_mhz": (number(policy / "cpuinfo_max_freq") or 0) / 1000
+                    or None,
+                }
             cores.append(
                 {
                     "name": name,
                     "usage_percent": percent,
                     "frequency_mhz": freq / 1000 if freq is not None else None,
-                    "policy_cpus": text(policy / "related_cpus")
-                    if refresh or name not in policies
-                    else policies[name],
+                    "kind": kinds.get(name),
+                    "siblings": cached[name]["siblings"],
+                    "policy_cpus": cached[name]["policy_cpus"],
+                    "max_mhz": cached[name]["max_mhz"],
                 }
             )
+        groups = {c["siblings"] for c in cores}
         anchor = old.get("anchor") if old else None
         if not old or (refresh and anchor is None and now <= uptime.EARLY_SECONDS):
             anchor = uptime.early_boot()
@@ -156,9 +167,8 @@ def collect_cores(previous=None):
             "uptime_seconds": duration,
             "booted_at": booted_at,
             "uptime_source": source,
-            "physical_cores": physical_core_count(times)
-            if refresh or times.keys() != baseline.keys()
-            else old["physical_cores"],
+            "physical_cores": len(groups) if groups and None not in groups else None,
+            "kinds": kinds,
             "cores": cores,
             "times": times,
         }

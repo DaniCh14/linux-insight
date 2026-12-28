@@ -124,6 +124,8 @@ The aggregate GET and WebSocket return these additional timestamped readings. Mi
 | batteries | 10 s | Charge from capacity. Health is 100 times full divided by design capacity for one battery using either energy or charge in matching units |
 | modules | 30 s | EDAC memory type and module capacity where exposed |
 
+The processor exposes optional sibling lists from core_cpus_list, P/E classes from the cpu_core and cpu_atom PMU CPU lists and maximum frequencies in MHz from cpuinfo_max_freq. The GPU engine_percent map sums visible client counter deltas per engine class, capped at 100% of one engine. Missing baselines and reset counters contribute no estimate. An empty map means no class could be measured.
+
 GPU memory distinguishes dedicated VRAM, shared allocations, resident shared pages and reserved graphics RAM. DRM client totals can miss inaccessible clients and double-count shared buffers. Redacted graphics reservation addresses yield an unknown capacity. Intel integrated graphics are identified by vendor and the conventional integrated PCI function in the absence of reported dedicated capacity.
 
 An optional startup worker runs `/usr/bin/vulkaninfo --text` once with a six-second timeout and keeps only the byte size of a single unambiguous Intel integrated Vulkan heap. The heap is a driver-reported size for Vulkan applications. Actual available memory varies. If the tool is missing, monitoring continues with this field unavailable.

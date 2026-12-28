@@ -77,6 +77,7 @@ def test_core_and_graphics(monkeypatch):
     row["drm-engine-render"] = "500000000 ns"
     card = gpu.collect_gpu(first).value["devices"]["card4"]
     assert card["usage_percent"] == 25 and card["shared_bytes"] == 4096
+    assert card["engine_percent"] == {"render": 25}
     assert card["vram_total_bytes"] is None
 
 
@@ -276,8 +277,11 @@ def test_physical_cores_group_threads_and_track_online_cpus():
     for index, siblings in ((0, "0,4"), (1, "1"), (4, "0,4")):
         path = hw.SYS / f"devices/system/cpu/cpu{index}/topology"
         write(path / "core_cpus_list", siblings)
+    write(hw.SYS / "bus/event_source/devices/cpu_core/cpus", "0,4-5")
+    write(hw.SYS / "bus/event_source/devices/cpu_atom/cpus", "1")
     write(stat, "\n".join(rows[:3]))
     first = hw.collect_cores()
+    assert [c["kind"] for c in first.value["cores"]] == ["P", "E", "P"]
     assert first.value["physical_cores"] == 2
     assert len(first.value["cores"]) == 3
     write(stat, "\n".join(rows))

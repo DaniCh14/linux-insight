@@ -118,14 +118,21 @@ def collect_gpu(previous=None):
             usage = hw.number(device / "gpu_busy_percent")
             source = "DRM sysfs"
             before = old["devices"].get(card.name) if old else None
-            if usage is None and before and now > old["time"]:
+            percentages = {}
+            if before and now > old["time"]:
                 busy = Counter()
                 for key, value in engines.items():
                     prior = before["engines"].get(key)
                     if prior is not None and value >= prior:
                         busy[key[1]] += value - prior
-                if busy:
-                    usage = min(100, max(busy.values()) / ((now - old["time"]) * 1e7))
+                percentages = {
+                    key.removeprefix("drm-engine-"): min(
+                        100, delta / ((now - old["time"]) * 1e7)
+                    )
+                    for key, delta in busy.items()
+                }
+                if percentages and usage is None:
+                    usage = max(percentages.values())
                     source = "DRM fdinfo · busiest engine class (visible clients)"
             vram = hw.number(device / "mem_info_vram_used")
             devices[card.name] = {
@@ -144,6 +151,7 @@ def collect_gpu(previous=None):
                 "vram_used_bytes": vram if vram is not None else memory.get("vram"),
                 "vram_total_bytes": hw.number(device / "mem_info_vram_total"),
                 "engines": engines,
+                "engine_percent": percentages,
             }
         return {"time": now, "devices": devices, "paths": paths, "due": due}
 
