@@ -277,6 +277,7 @@ test('separates integrated memory from dedicated VRAM, health and charge', () =>
     value: {
       devices: {
         card9: {
+          engine_percent: { render: 0, video: 2.1 },
           model: 'Intel',
           integrated: true,
           source: 'DRM',
@@ -299,9 +300,24 @@ test('separates integrated memory from dedicated VRAM, health and charge', () =>
     batteries: { ...ok, value: [{ name: 'BAT9', charge_percent: 70, health_percent: 90 }] },
   })
   fireEvent.click(screen.getByText('GPU & Graphics'))
+  expect(screen.getByText('Render / 3D')).toBeTruthy()
+  expect(screen.getByText('2.1%')).toBeTruthy()
   expect(screen.getByText(/3 GiB · shared/)).toBeTruthy()
   expect(screen.getByText(/Integrated · Uses system RAM/)).toBeTruthy()
   expect(screen.getByText('0 B allocated / Unavailable total')).toBeTruthy()
+  sockets[0]!.sendSample({ ...next(1), gpu })
+  const later = next(2)
+  sockets[0]!.sendSample({
+    ...later,
+    batteries: { ...ok, value: [{ name: 'BAT9', charge_percent: 70, health_percent: 90 }] },
+    gpu: {
+      ...gpu,
+      measured_at: later.cpu.measured_at,
+      value: { devices: { card9: { ...gpu.value.devices.card9, usage_percent: 30 } } },
+    },
+  })
+  // Repeated snapshots of a single GPU sample must not skew the average.
+  expect(screen.getByText('15.0%')).toBeTruthy()
   fireEvent.click(screen.getByText('Power & Thermals'))
   expect(screen.queryByText(/GPU · card9/)).toBeNull()
   expect(screen.queryByRole('slider', { name: /GPU/ })).toBeNull()
@@ -591,4 +607,30 @@ test('keeps the question and a single pending diagnosis across CPU & RAM visits'
   expect(input().value).toBe(question)
   screen.getByText('Memory pressure')
   expect(chat).toHaveBeenCalledTimes(1)
+})
+
+test('groups sibling threads and pauses only the selected hardware view', () => {
+  const cores = ['P', 'P', 'E'].map((kind, i) => ({
+    name: 'cpu' + i,
+    siblings: i < 2 ? '0,1' : '2',
+    kind,
+    usage_percent: i * 10,
+    frequency_mhz: 900,
+    policy_cpus: null,
+  }))
+  const processor = { ...ok, value: { model: 'Hybrid', cores, uptime_seconds: 90 } }
+  render(<Dashboard />)
+  sockets[0]!.sendSample({ ...snapshot, processor })
+  fireEvent.click(screen.getByText('CPU & RAM'))
+  expect(screen.getByText('P0').parentElement?.textContent).toContain('5.0%')
+  expect(screen.getByText('E0').parentElement?.textContent).toContain('20.0%')
+  fireEvent.click(screen.getByLabelText('Pause display'))
+  fireEvent.change(screen.getByLabelText('Chart range'), { target: { value: '30' } })
+  expect(screen.queryByText('60s')).toBeNull()
+  sockets[0]!.sendSample(next(40))
+  expect(screen.getByText('P0')).toBeTruthy()
+  fireEvent.click(screen.getByLabelText('Resume display'))
+  expect(screen.queryByText('P0')).toBeNull()
+  expect(screen.getByLabelText('CPU history').getAttribute('aria-valuemax')).toBe('0')
+  expect(sockets).toHaveLength(1)
 })

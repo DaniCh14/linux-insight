@@ -16,11 +16,11 @@ export function timePositions(times: string[]) {
     return true
   })
   if (!ordered || first === undefined || last === undefined || !(last > first)) {
-    return times.map((_, i) => times.length > 1 ? 100 * i / (times.length - 1) : 50)
+    return times.map((_, i) => (times.length > 1 ? (100 * i) / (times.length - 1) : 50))
   }
   return ms.map((time, i) => {
     const at = Number.isFinite(time) ? time : (ms[i - 1]! + ms[i + 1]!) / 2
-    return 100 * (at - first) / (last - first)
+    return (100 * (at - first)) / (last - first)
   })
 }
 
@@ -28,24 +28,45 @@ function utcTime(at: string) {
   return new Date(at).toISOString().slice(11, 23) + ' UTC'
 }
 
-export function Chart({ points, name, area = false, formatTime = utcTime }: {
+export function Chart({
+  windowSeconds,
+  secondary,
+  points,
+  name,
+  area = false,
+  formatTime = utcTime,
+}: {
+  windowSeconds?: number
+  secondary?: (number | null)[]
   points: Point[]
   name: string
   area?: boolean
   formatTime?: (at: string) => string
 }) {
   const gradient = useId()
-  const [active, setActive] = useState<number | null>(null)
-  const ceiling = Math.max(25, Math.ceil(Math.max(...points.map((p) => p.value ?? 0)) / 25) * 25)
+  const [cursor, setActive] = useState<number | null>(null)
+  const peak = Math.max(...points.map((p) => p.value ?? 0), ...(secondary ?? []).map((v) => v ?? 0))
+  const ceiling =
+    windowSeconds && peak > 0
+      ? Math.max(20, Math.ceil(peak / 20) * 20)
+      : Math.max(25, Math.ceil(peak / 25) * 25)
   const end = points.length - 1
-  const positions = timePositions(points.map((point) => point.at))
+  const active = cursor === null ? null : Math.min(cursor, end)
+  const positions = windowSeconds
+    ? windowPositions(
+        points.map((p) => p.at),
+        windowSeconds,
+      )
+    : timePositions(points.map((point) => point.at))
   const x = (i: number) => positions[i]!
   const y = (value: number) => 102 - (value / ceiling) * 100
   const selected = active === null ? undefined : points[active]
   const label = selected
     ? (selected.at ? formatTime(selected.at) : 'Gap') +
       ' · ' +
-      (selected.value === null ? 'Unavailable' : selected.value.toFixed(1) + '%')
+      (secondary ? 'P ' : '') +
+      (selected.value === null ? 'Unavailable' : selected.value.toFixed(1) + '%') +
+      (secondary ? ' · E ' + (secondary[active!]?.toFixed(1) ?? '—') + '%' : '')
     : ''
   const paths: { line: string; first: number }[] = []
   points.forEach(({ value }, i) => {
@@ -76,9 +97,13 @@ export function Chart({ points, name, area = false, formatTime = utcTime }: {
       }}
       onPointerMove={(e) => {
         const box = e.currentTarget.getBoundingClientRect()
-        const target = 100 * (e.clientX - box.left) / box.width
-        setActive(positions.reduce((best, x, i) =>
-          Math.abs(x - target) < Math.abs(positions[best]! - target) ? i : best, 0))
+        const target = (100 * (e.clientX - box.left)) / box.width
+        setActive(
+          positions.reduce(
+            (best, x, i) => (Math.abs(x - target) < Math.abs(positions[best]! - target) ? i : best),
+            0,
+          ),
+        )
       }}
       onKeyDown={(e) => {
         const positions: Record<string, number> = {
@@ -93,6 +118,20 @@ export function Chart({ points, name, area = false, formatTime = utcTime }: {
         }
       }}
     >
+      {windowSeconds && (
+        <>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <span className="axis-y" key={i} style={{ bottom: ((2 + 25 * i) / 104) * 100 + '%' }}>
+              {(ceiling * i) / 4}%
+            </span>
+          ))}
+          {Array.from({ length: 7 }, (_, i) => (
+            <span className="axis-x" key={i} style={{ left: (i / 6) * 100 + '%' }}>
+              {i === 6 ? 'Now' : (windowSeconds * (6 - i)) / 6 + 's'}
+            </span>
+          ))}
+        </>
+      )}
       <svg aria-hidden viewBox="0 0 100 104" preserveAspectRatio="none">
         {area && (
           <defs>
@@ -102,10 +141,14 @@ export function Chart({ points, name, area = false, formatTime = utcTime }: {
             </linearGradient>
           </defs>
         )}
-        {area && paths.map(({ line, first }) => (
-          <path key={'fill-' + first} fill={'url(#' + gradient + ')'}
-            d={line + ' V104 H' + first + ' Z'} />
-        ))}
+        {area &&
+          paths.map(({ line, first }) => (
+            <path
+              key={'fill-' + first}
+              fill={'url(#' + gradient + ')'}
+              d={line + ' V104 H' + first + ' Z'}
+            />
+          ))}
         {paths.map(({ line, first }) => (
           <path
             key={first}
@@ -117,6 +160,7 @@ export function Chart({ points, name, area = false, formatTime = utcTime }: {
             strokeLinejoin="round"
           />
         ))}
+        {secondary && <Trace values={secondary} positions={positions} ceiling={ceiling} />}
       </svg>
       <span className="scale">Scale 0–{ceiling}%</span>
       {points.map(({ value }, i) =>
@@ -134,5 +178,45 @@ export function Chart({ points, name, area = false, formatTime = utcTime }: {
         </>
       )}
     </div>
+  )
+}
+
+export function windowPositions(times: string[], seconds: number) {
+  const end = Date.parse(times.at(-1)!)
+  return times.map((at, i) => {
+    const time = at ? Date.parse(at) : (Date.parse(times[i - 1]!) + Date.parse(times[i + 1]!)) / 2
+    return 100 * (1 - (end - time) / (seconds * 1000))
+  })
+}
+
+export function Trace({
+  values,
+  positions,
+  ceiling,
+}: {
+  values: (number | null)[]
+  positions: number[]
+  ceiling: number
+}) {
+  return (
+    <path
+      fill="none"
+      stroke="var(--green)"
+      strokeWidth="2"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+      vectorEffect="non-scaling-stroke"
+      d={values
+        .map((v, i) =>
+          v == null
+            ? ''
+            : (values[i - 1] == null ? 'M' : 'L') +
+              positions[i] +
+              ' ' +
+              (102 - (v * 100) / ceiling) +
+              ' l0 0',
+        )
+        .join(' ')}
+    />
   )
 }

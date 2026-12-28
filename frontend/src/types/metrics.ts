@@ -47,7 +47,15 @@ export const metrics = z.object({
       uptime_source: z.enum(['timesync', 'kernel']).nullish(),
       physical_cores: z.int().positive().nullish(),
       cores: z.array(
-        z.object({ name, usage_percent: number, frequency_mhz: number, policy_cpus: model }),
+        z.object({
+          name,
+          siblings: model.optional(),
+          kind: z.enum(['P', 'E']).nullish(),
+          max_mhz: number.optional(),
+          usage_percent: number,
+          frequency_mhz: number,
+          policy_cpus: model,
+        }),
       ),
     }),
   ),
@@ -61,6 +69,7 @@ export const metrics = z.object({
         name,
         z.object({
           model,
+          engine_percent: z.record(name, count).optional(),
           integrated: z.boolean(),
           source: name,
           resident_bytes: number,

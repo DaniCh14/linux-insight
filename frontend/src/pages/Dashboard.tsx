@@ -1,3 +1,4 @@
+import { HardwareMonitor } from '../components/HardwareMonitor'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { SlidersHorizontal, GripVertical, ArrowUp, ArrowDown } from 'lucide-react'
 import { Diagnostics } from '../components/Diagnostics'
@@ -13,7 +14,6 @@ import { useMetrics } from '../hooks/useMetrics'
 const titles: Partial<Record<Page, string>> = {
   Settings: 'Settings & Preferences',
   'Power & Thermals': 'Power & Thermals · Sensors',
-  'CPU & RAM': 'Hardware · CPU & RAM',
   'Storage & Disks': 'Storage & Disks · Network',
 }
 const palette = {
@@ -54,6 +54,7 @@ export function Dashboard() {
     'Root disk /': 'Amber',
   })
   const { data, history, state, refresh } = useMetrics(interval)
+  const monitor = page === 'CPU & RAM' || page === 'GPU & Graphics'
   const status = {
     loading: data ? 'Refreshing measurements…' : 'Loading measurements…',
     fresh: 'Live · Every ' + interval + ' s',
@@ -84,8 +85,18 @@ export function Dashboard() {
           go(name)
         }}
       />
-      <main className={page === 'Diagnostics' ? 'diagnostics-page' : undefined}>
-        {page !== 'Diagnostics' && <header>
+      <main className={page === 'Diagnostics' ? 'diagnostics-page' : monitor && data ? 'monitor-page' : undefined}>
+        {monitor && data && (
+          <HardwareMonitor
+            key={page}
+            cpu={page === 'CPU & RAM'}
+            data={data}
+            history={history}
+            status={state === 'fresh' ? 'Live' : status[state]}
+            retry={state === 'offline' ? refresh : undefined}
+          />
+        )}
+        {page !== 'Diagnostics' && !(monitor && data) && <header>
           <h1>
             {titles[page] ?? page}
           </h1>
@@ -93,10 +104,10 @@ export function Dashboard() {
           {page === 'Processes' && data?.processes.value && (
             <p>{data.processes.value.rows.length} active processes</p>
           )}
-          {data && (page === 'Overview' || page === 'CPU & RAM') && (
+          {data && page === 'Overview' && (
             <p>
-              {systemSummary(data.processor, page === 'Overview')}
-              {page === 'Overview' && data.processor.value?.booted_at && (
+              {systemSummary(data.processor)}
+              {data.processor.value?.booted_at && (
                 <>
                   {' '}
                   · <BootTime processor={data.processor} />
@@ -197,12 +208,11 @@ export function Dashboard() {
         {page === 'History & Alerts' && <History />}
         {page === 'Services' && <Services online={state === 'fresh'} />}
         <Diagnostics active={page === 'Diagnostics'} online={state === 'fresh'} retry={state === 'offline' ? refresh : undefined} />
-        {data && page !== 'Diagnostics' && page !== 'Services' && page !== 'History & Alerts' && page !== 'Overview' && page !== 'Settings' && page !== 'Processes' && (
+        {data && (page === 'Power & Thermals' || page === 'Storage & Disks') && (
           <Hardware
             page={page}
             data={data}
             history={history}
-            color={palette[colors.CPU][light ? 1 : 0]}
           />
         )}
         {data && page === 'Processes' && (

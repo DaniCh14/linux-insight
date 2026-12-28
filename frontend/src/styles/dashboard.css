@@ -50,16 +50,11 @@ button,
 .control,
 .settings label,
 h2,
-.stats section,
 .filters {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-.thread strong,
-.thread svg {
-  color: var(--mint);
 }
 button,
 select,
@@ -137,7 +132,6 @@ h2 svg {
 .card,
 .resource,
 .traffic,
-.gpu-panel,
 #linux-insight-tabs[data-connected='true'] {
   border-radius: 11px;
   border: 1px solid var(--line);
@@ -150,54 +144,11 @@ h2 svg {
 }
 .resources,
 .settings,
-.memory,
-.thermal,
-.stats {
+.thermal {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   align-items: start;
-}
-@media (min-width: 1150px) {
-  .stats {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-.stats section {
-  justify-content: start;
-}
-.stats svg {
-  color: var(--muted);
-  flex-shrink: 0;
-}
-.threads {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
-  gap: 10px;
-}
-.thread {
-  display: grid;
-  position: relative;
-  padding: 10px 12px;
-}
-.thread small {
-  color: var(--muted);
-}
-.thread svg {
-  position: absolute;
-  right: 9px;
-  bottom: 12px;
-  width: 36%;
-  height: 44px;
-  overflow: visible;
-}
-.gpu-panel .card,
-.memory .resource {
-  border: 0;
-  padding: 0;
-}
-.gpu-panel .trend {
-  color: var(--mint);
 }
 .gauge,
 .track {
@@ -217,12 +168,6 @@ h2 svg {
 }
 .gauge .charge {
   background: var(--mint);
-}
-.memory .resource:first-child {
-  --accent: #43c5db;
-}
-.memory .resource:last-child {
-  --accent: #b397ff;
 }
 .resource summary {
   display: grid;
@@ -531,7 +476,6 @@ form {
 }
 @media (max-width: 1050px) {
   .resources,
-  .memory,
   .settings,
   .thermal {
     grid-template-columns: minmax(0, 1fr);
@@ -547,17 +491,12 @@ form {
   }
 }
 @media (max-width: 600px) {
-  .stats,
   .leaders {
     grid-template-columns: minmax(0, 1fr);
   }
   .card,
-  .traffic,
-  .gpu-panel {
+  .traffic {
     padding: 12px;
-  }
-  .threads {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .resource summary {
     grid-template-columns: 1fr auto;
@@ -593,30 +532,6 @@ form {
   }
   .traffic:not(.card) table {
     min-width: 460px;
-  }
-}
-@media (min-width: 1000px) {
-  .gpu-panel .card {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-  }
-  .gpu-panel .section-title,
-  .gpu-panel .note {
-    grid-column: 1/-1;
-  }
-  .gpu-panel .pair {
-    background: var(--hover);
-    padding: 12px;
-    border-radius: 8px;
-    display: grid;
-    gap: 4px;
-    font-size: 13px;
-  }
-  .gpu-panel .pair strong {
-    text-align: left;
-    max-width: none;
-    font-size: 14px;
   }
 }
 .app-label {
