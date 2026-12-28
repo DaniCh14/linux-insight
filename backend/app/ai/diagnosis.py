@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 from typing import Literal
 
 import httpx2
@@ -9,6 +10,11 @@ from app.ai import gemini, preferences, privacy, provider
 from app.ai.errors import OutputLimit
 from app.ai.evidence import intent, read
 from app.services.metrics import MetricsService
+
+REFRESH = re.compile(
+    r"(?:(?:și|si|dar|and|what about) )?(?:acum|now)|verific[ăa] din nou|check again",
+    re.IGNORECASE,
+)
 
 
 class Question(BaseModel):
@@ -142,9 +148,22 @@ async def diagnose(service: MetricsService, question: Question, emit=None) -> Re
         if privacy.safe(turn.question) and privacy.safe(turn.answer.replace("\n", " "))
     ]
     local = settings.model not in gemini.MODELS
-    request = intent(question.question, on_device=local)
+    lookup = question.question
+    # Refresh the previous subject, even if a timestamp blocked the old answer.
+    # Only the screened question selects tools. Never reuse old measurements.
+    if local and REFRESH.fullmatch(lookup.strip(" ?!.")):
+        for turn in reversed(question.history):
+            if not privacy.safe(turn.question):
+                break
+            if REFRESH.fullmatch(turn.question.strip(" ?!.")):
+                continue
+            if intent(turn.question, on_device=True).topics:
+                lookup = turn.question
+                history = []
+            break
+    request = intent(lookup, on_device=local)
     topics = request.topics
-    session = Session(service, topics, local=local, question=question.question)
+    session = Session(service, topics, local=local, question=lookup)
     try:
         observations = {}
         for name in topics:
@@ -152,9 +171,7 @@ async def diagnose(service: MetricsService, question: Question, emit=None) -> Re
             observations[name] = session.cache.get(name, outcome)
         answer = await provider.run(
             session.before_request,
-            provider.messages(
-                request, question.question, history, observations, local=local
-            ),
+            provider.messages(request, lookup, history, observations, local=local),
             settings.model,
             request.temperature,
             emit,

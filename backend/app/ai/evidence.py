@@ -233,15 +233,50 @@ def intent(question: str, *, on_device: bool = False) -> Intent:
             "folosit",
         }
     )
-    if not words.intersection(local) and (
-        (conceptual and not (gpu_activity and "de ce" in plain))
-        or not (metric or gpu_activity)
-    ):
+    # In Diagnostics, an operational question refers to this host by default.
+    # Preserve explicit conceptual questions and requests for general examples.
+    general = re.search(
+        r"\b(in general|generally|typically|de obicei|de regula)\b", plain
+    ) or words.intersection(
+        [
+            "poezie",
+            "poem",
+            "story",
+            "poveste",
+            "gluma",
+            "joke",
+            "fiction",
+            "traducere",
+            "translate",
+        ]
+    )
+    device_request = words.intersection(local) or (
+        on_device
+        and (
+            re.search(r"\b(de ce|ce e cu|ce este cu|what is using)\b", plain)
+            or words.intersection({"procesul", "using", "ruleaza", "foloseste"})
+            or details.PID.search(plain)
+        )
+    )
+    if conceptual and not device_request and not (gpu_activity and "de ce" in plain):
+        general = True
+    operational = on_device and (
+        plain.endswith("?")
+        or re.search(
+            r"\b(cat|cata|cate|cati|cine|care|cum|ce|merge|merg|lucreaza|ocupa|mananca|"
+            r"folosesc|utilizeaza|top|status|starea|sunt|apar|aparut|functioneaza|dar|"
+            r"why|how|which|who|uses|taking|left|remaining|what|viteza|multa|"
+            r"descarca|tine|probleme|alerte|yesterday|ieri|today|azi)\b",
+            plain,
+        )
+    )
+    if general or not (device_request or metric or operational or gpu_activity):
         topics = []
     latency = model_latency(words)
     if (
         not topics
         and not latency
+        and not general
         and words.intersection({"slow", "lent", "incet", "lag", "blocheaza"})
         and words.intersection(
             {
@@ -261,8 +296,18 @@ def intent(question: str, *, on_device: bool = False) -> Intent:
             "get_top_processes",
             "get_performance_history",
         ]
-    if on_device and not latency:
+    if on_device and not latency and not general:
         topics = details.select_topics(plain, words, topics)
+    # CPU and RSS rankings cannot identify clients of the GPU, disk or network.
+    if (
+        "get_top_processes" in topics
+        and set(topics).intersection(
+            {"get_gpu_stats", "get_network_stats", "get_disk_usage"}
+        )
+        and not set(topics).intersection({"get_cpu_usage", "get_memory_info"})
+        and not words.intersection({"pid", "rss"})
+    ):
+        topics.remove("get_top_processes")
     # Explicit technical requests take precedence over conversational wording.
     technical = "get_system_logs" in topics or words.intersection(
         {

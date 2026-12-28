@@ -787,3 +787,68 @@ def test_local_hardware_and_history(service):
         and "alert_1_cpu_%" in fields
         and "alert_2_cpu_%" not in fields
     )
+
+
+@pytest.mark.parametrize(
+    ("question", "topics"),
+    [
+        ("ce aplicatii consuma cel mai mult din gpu?", ["get_gpu_stats"]),
+        ("Ce procese folosesc placa video?", ["get_gpu_stats"]),
+        ("What is using the GPU?", ["get_gpu_stats"]),
+        ("Ce aplicații folosesc procesorul?", ["get_cpu_usage", "get_top_processes"]),
+        ("Cine ocupă cel mai mult RAM?", ["get_memory_info", "get_top_processes"]),
+        ("Ce temperatură are CPU?", ["get_cpu_temperature"]),
+        ("Care e starea bateriei?", ["get_battery_info"]),
+        ("Cât spațiu a rămas pe disc?", ["get_disk_usage"]),
+        ("Cine consumă cel mai mult internet?", ["get_network_stats"]),
+        ("Ce erori au apărut?", ["get_system_logs"]),
+        ("Ce servicii au eșuat?", ["get_running_services"]),
+        ("Ce alerte au apărut?", ["get_performance_history"]),
+        (
+            "Ce aplicații consumă CPU și GPU?",
+            ["get_cpu_usage", "get_gpu_stats", "get_top_processes"],
+        ),
+        ("Ce aplicații consumă GPU în general?", []),
+        ("Ce este un GPU?", []),
+        ("Scrie o poezie despre RAM", []),
+    ],
+)
+def test_machine_context_by_default(question, topics):
+    from app.ai import provider
+
+    request = intent(question, on_device=True)
+    assert request.topics == topics
+    messages = provider.messages(
+        request, question, [], dict.fromkeys(topics, "unavailable"), local=True
+    )
+    instructions = messages[0]["content"]
+    if topics:
+        assert (
+            "THIS machine" in instructions
+            and "Never give generic lists" in instructions
+        )
+        assert "unavailable" in instructions
+    else:
+        assert "No live data" in instructions
+
+
+def test_local_follow_up_refreshes_filtered_subject(service, monkeypatch):
+    from app.ai import provider
+
+    run = AsyncMock(return_value="OK")
+    monkeypatch.setattr(provider, "run", run)
+    service.latest.processes.value.rows.append(process(17, "firefox", 15, 100))
+    question = Question(
+        question="Și acum?",
+        history=[
+            {"question": "Ce face PID 17?", "answer": "Old result at 12:34:56"},
+            {"question": "Dar acum?", "answer": "Old result"},
+        ],
+    )
+    report = asyncio.run(diagnose(service, question))
+    assert report.status == "ok"
+    messages = run.await_args.args[1]
+    assert "Firefox PID 17" in messages[0]["content"]
+    assert "Unidentified PID 42" not in messages[0]["content"]
+    assert "Old result" not in str(messages)
+    assert messages[-1]["content"] == "Ce face PID 17?"

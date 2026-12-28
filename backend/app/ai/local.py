@@ -282,27 +282,30 @@ def history(rows, alerts, now: datetime) -> dict:
 
 def select_topics(plain: str, words: set[str], topics: list[str]) -> list[str]:
     """Expand only local questions. Keep generic explanations free of telemetry."""
-    if (
-        not topics
-        and re.search(
-            r"^(ce (este|e|inseamna|sunt)|what (is|are)|how does|cum functioneaza|explica|explain|define|defineste)\b",
-            plain,
-        )
-        and not PID.search(plain)
-        and not words.intersection(
-            {"procesul", "ruleaza", "running", "foloseste", "using"}
-        )
-    ):
-        return []
 
     def has(keywords: str) -> bool:
         return bool(words.intersection(keywords.split()))
 
     topics = topics.copy()
-    if has(
-        "calculator calculatorul laptop laptopul pc sistem sistemul computer system"
-    ) and has(
-        "intampla greu lent lag blocat incet status stare happening slow incetineste"
+    if has("vram") or "placa video" in plain:
+        topics.append("get_gpu_stats")
+    if has("stocare stocarea discului"):
+        topics.append("get_disk_usage")
+    if has("retelei traficul bandwidth"):
+        topics.append("get_network_stats")
+    if has("bateriei bateria") or (
+        has("baterie battery") and has("health tine descarca")
+    ):
+        topics.append("get_battery_info")
+    if (
+        not topics
+        and has(
+            "calculator calculatorul laptop laptopul pc sistem sistemul computer system"
+        )
+        and has(
+            "intampla face greu lent lag blocat incet status stare starea merge functioneaza "
+            "happening slow incetineste overview rezumat verifica probleme performanta doing health"
+        )
     ):
         topics.extend(
             [
@@ -321,7 +324,9 @@ def select_topics(plain: str, words: set[str], topics: list[str]) -> list[str]:
         )
         or "de ce" in plain
     )
-    if pressure or has("foloseste folosesc usage utilizare utilizarea"):
+    if pressure or has(
+        "foloseste folosesc usage utilizare utilizarea cat cata cate cati dar"
+    ):
         if has("cpu cpuul procesor procesorul procesorului processor"):
             topics.append("get_cpu_usage")
         if has("ram ramul memorie memoria memoriei memory swap"):
@@ -347,24 +352,10 @@ def select_topics(plain: str, words: set[str], topics: list[str]) -> list[str]:
         and any(mentions(plain, s.removesuffix(".service")) for s in KNOWN_UNITS)
     ):
         topics.append("get_running_services")
-    if has("temperaturi temperatura temperature temperatures") and (
-        pressure or has("am arata verifica sunt")
-    ):
-        topics.append("get_cpu_temperature")
-    if has("alerte alerta alerts istoricul istoric evolutia"):
+    if has("alerte alerta alerts istoricul evolutia"):
         topics.append("get_performance_history")
     if has("uptime nuclee frecventa cores threads"):
         topics.append("get_cpu_usage")
-    if has("baterie bateria battery bateriei") and (
-        pressure or has("sanatatea health tine descarca bateriei starea")
-    ):
-        topics.append("get_battery_info")
-    if has("ssd discului discul disk") and (pressure or has("scrie citeste viteza")):
-        topics.append("get_disk_usage")
-    if has("reteaua retea internet trafic traficul wifi network") and (
-        pressure or has("viteza lent")
-    ):
-        topics.append("get_network_stats")
     if (pressure or has("dar and acum now ram cpu foloseste")) and any(
         mentions(plain, app) for app in set(APPS.values())
     ):
