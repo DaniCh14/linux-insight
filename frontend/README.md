@@ -2,6 +2,10 @@
 
 The English dashboard streams local measurements of CPU, RAM, swap, root filesystem usage and per-interface traffic. Monitoring needs no external services or AI credentials.
 
+## Offline evaluation demo
+
+Run `npm run demo` after `npm ci` and open `demo/dist/index.html` in a browser. This separate Vite build reuses the dashboard with synthetic measurements and read-only service fixtures. It embeds its assets, blocks network access and replaces AI settings and diagnostics with an explanation. The normal development and production builds keep their original API clients. See the [screenshots](../README.md#screenshots).
+
 ## Run locally
 
 Select Node.js 24 and npm using the [environment instructions](../README.md). Start the [backend](../backend/README.md) in one terminal. In a second terminal, run the following from the repository root.
