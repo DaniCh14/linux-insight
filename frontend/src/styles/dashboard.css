@@ -562,6 +562,31 @@ footer time {
   flex-wrap: wrap;
   gap: 8px;
 }
+.history-search .note,
+.history-search [role='alert'] {
+  flex-basis: 100%;
+}
+.history-clock,
+.range-endpoint,
+.range-clock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.history-clock,
+.range-endpoint {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.history-clock {
+  justify-content: space-between;
+}
+.history-search fieldset {
+  min-width: 0;
+}
+.history-search legend {
+  margin-bottom: 5px;
+}
 .history-search input {
   display: block;
   max-width: 100%;
@@ -622,9 +647,6 @@ footer time {
   color: #04242f;
   font-weight: 600;
   box-shadow: 0 0 10px #20daf530;
-}
-.history-range > p {
-  margin-top: 8px;
 }
 .session-alerts h2 {
   margin-right: auto;
