@@ -1,5 +1,6 @@
 """Bounded local system manager requests. Never return command diagnostics."""
 
+import errno
 import json
 import os
 import re
@@ -57,6 +58,12 @@ class Query(BaseModel):
         return self
 
 
+class DiagnosticQuery(Query):
+    """Internal warning-or-worse query. The public route accepts only Query."""
+
+    priority: Literal[4] = 4
+
+
 class Unit(BaseModel):
     name: str
     state: str
@@ -71,6 +78,11 @@ class Entry(BaseModel):
     service: str
     priority: int
     summary: str
+
+
+class DiagnosticEntry(Entry):
+    error_number: int | None = None
+    exit_status: int | None = Field(default=None, ge=0, le=255)
 
 
 class Result(BaseModel):
@@ -216,12 +228,41 @@ CATEGORIES = [
 ]
 
 
+DIAGNOSTIC_CATEGORIES = [
+    ("no space left on device", "No space left on device"),
+    ("read-only file system", "Read-only file system"),
+    ("i/o error", "I/O error"),
+    ("out of memory", "Out of memory"),
+    ("oom-kill", "Out of memory"),
+    ("segfault", "Segmentation fault"),
+    ("segmentation fault", "Segmentation fault"),
+    ("no such file or directory", "File or directory missing"),
+    ("connection refused", "Connection refused"),
+    ("connection reset", "Connection reset"),
+    ("network is unreachable", "Network unreachable"),
+    ("name resolution", "Name resolution problem"),
+    ("address already in use", "Address already in use"),
+    ("authentication failure", "Authentication failure"),
+    ("dependency failed", "Dependency failed"),
+    ("start request repeated too quickly", "Start rate limit exceeded"),
+    ("failed to start", "Service start failed"),
+    ("code=exited", "Process exited"),
+    ("code=killed", "Process killed"),
+    ("timed out", "Timeout"),
+    ("timeout", "Timeout"),
+    *CATEGORIES,
+]
+
+
 def journal(query: Query) -> Result:
+    diagnostic = isinstance(query, DiagnosticQuery)
+    categories = DIAGNOSTIC_CATEGORIES if diagnostic else CATEGORIES
     args = [
         JOURNALCTL,
         "--no-pager",
         "--output=json",
-        "--output-fields=PRIORITY,UNIT,_SYSTEMD_UNIT,MESSAGE",
+        "--output-fields=PRIORITY,UNIT,_SYSTEMD_UNIT,MESSAGE"
+        + (",ERRNO" if diagnostic else ""),
         "--reverse",
         "--lines=201",
         f"--since=@{query.start / 1000:.3f}",
@@ -229,7 +270,9 @@ def journal(query: Query) -> Result:
     ]
     if query.service:
         args.append("--unit=" + query.service)
-    if query.priority is not None:
+    if diagnostic:
+        args.append("--priority=0..4")
+    elif query.priority is not None:
         args.append(f"--priority={query.priority}..{query.priority}")
     raw, limited = command(*args)
     lines = raw.splitlines()
@@ -242,17 +285,42 @@ def journal(query: Query) -> Result:
         message = row.get("MESSAGE")
         text = message.lower() if isinstance(message, str) else ""
         summary = next(
-            (label for match, label in CATEGORIES if match in text), "Other event"
+            (label for match, label in categories if match in text), "Other event"
         )
         priority = int(row.get("PRIORITY", 6))
-        entries.append(
-            Entry(
-                at=int(row["__REALTIME_TIMESTAMP"]) // 1000,
-                service=name,
-                priority=priority if 0 <= priority <= 7 else 6,
-                summary=summary,
+        at = int(row["__REALTIME_TIMESTAMP"]) // 1000
+        if diagnostic:
+            if not 0 <= priority <= 4 or not query.start <= at <= query.end:
+                continue
+            match = re.search(r"\bcode=exited,\s*status=(\d{1,3})\b", text)
+            status = int(match[1]) if match else None
+            raw_errno = row.get("ERRNO")
+            number = (
+                int(raw_errno)
+                if isinstance(raw_errno, str) and re.fullmatch(r"[0-9]{1,3}", raw_errno)
+                else None
             )
-        )
+            entries.append(
+                DiagnosticEntry(
+                    error_number=number if number in errno.errorcode else None,
+                    at=at,
+                    service=name,
+                    priority=priority,
+                    summary=summary,
+                    exit_status=status
+                    if status is not None and status <= 255
+                    else None,
+                )
+            )
+        else:
+            entries.append(
+                Entry(
+                    at=at,
+                    service=name,
+                    priority=priority if 0 <= priority <= 7 else 6,
+                    summary=summary,
+                )
+            )
     return Result(
         status="ok", entries=entries, limited=limited, truncated=len(lines) > 200
     )

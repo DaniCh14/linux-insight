@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 144">
+ <defs>
+  <linearGradient id="silver" x2=".94" y2=".4"><stop stop-color="#999a98"/><stop offset=".23" stop-color="#f9faf9"/><stop offset=".7" stop-color="#aaa9ac"/><stop offset="1" stop-color="#e0e0df"/></linearGradient>
+  <linearGradient id="base"><stop stop-color="#192326"/><stop offset=".24" stop-color="#e8e4de"/><stop offset=".32" stop-color="#383839"/><stop offset=".9" stop-color="#aaa8a1"/><stop offset="1" stop-color="#444"/></linearGradient>
+  <rect id="plate" x="12" y="9" width="109" height="98" rx="10"/>
+ </defs>
+ <g transform="translate(2 52) matrix(.92 -.38 .55 .74 0 0)">
+  <rect y="5" width="131" height="116" rx="4" fill="#866115"/>
+  <rect width="131" height="116" rx="4" fill="#005260" stroke="#16828c"/>
+  <path d="M5 10V103H124V10ZM8 15V100H121" fill="none" stroke="#32807b"/>
+  <g fill="#fcbd46"><circle cx="5" cy="5" r="3"/><circle cx="126" cy="5" r="3"/><circle cx="5" cy="111" r="3"/><circle cx="126" cy="111" r="3"/></g>
+  <use href="#plate" stroke="#151b1c" stroke-width="4"/>
+  <use href="#plate" x="-4" y="-6" fill="url(#base)" stroke="#797272"/>
+  <use href="#plate" x="-6" y="-12" fill="url(#silver)" stroke="#fafafa" stroke-width="1.5"/>
+  <path d="M18 1H99Q111 1 111 12V73" stroke="#aaa" fill="none"/>
+  <text x="60" y="52" text-anchor="middle" fill="#202024" font-family="sans-serif" font-size="21" font-weight="bold">GPU</text>
+ </g>
+</svg>

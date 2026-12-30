@@ -1,10 +1,14 @@
-.topbar {
+.topbar,
+.diagnostics-page {
   --base: #0b1217;
   --tile: #11191f;
   --border: #ffffff12;
   --label: #ced9e4;
   --dim: #8da1b7;
   --aqua: #44e2b6;
+  --active-fill: linear-gradient(112deg, #0ba985, #078495);
+}
+.topbar {
   display: flex;
   flex-direction: column;
   position: sticky;
@@ -20,7 +24,8 @@
     0 6px 26px #0001;
   z-index: 2;
 }
-.light .topbar {
+.light .topbar,
+.light .diagnostics-page {
   --base: #f9fcfd;
   --tile: #fff;
   --border: #10263618;
@@ -170,7 +175,7 @@
   text-align: left;
 }
 .topbar nav button[aria-current] {
-  background: linear-gradient(112deg, #0ba985, #078495);
+  background: var(--active-fill);
   color: white;
   border-color: #51dfc7;
   box-shadow:
@@ -306,6 +311,24 @@
   .sidebar-collapsed footer button {
     justify-content: center;
     padding: 6px;
+  }
+  /* Anchor to the rail so the scrollable navigation cannot clip the label. */
+  .sidebar-collapsed :is(nav, footer) button:hover::after,
+  .sidebar-collapsed:not(:has(:is(nav, footer) button:hover)) :is(nav, footer) button:focus-visible::after {
+    content: attr(aria-label);
+    position: absolute;
+    left: calc(100% + 8px);
+    top: var(--preview-center);
+    transform: translateY(-50%);
+    width: max-content;
+    padding: 7px 11px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--tile);
+    color: var(--label);
+    box-shadow: 0 4px 14px #0003;
+    font: 500 13px/1.35 system-ui;
+    pointer-events: none;
   }
   .sidebar-collapsed .rail-tools {
     flex-direction: column;

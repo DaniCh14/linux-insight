@@ -13,7 +13,7 @@ The [delivery plan](PLAN.md) tracks implementation and verification. When a deci
 | D05 | Manage dependencies with uv and npm | Separate lockfiles match the two ecosystems. Add Ruff, Pytest, ESLint and Vitest alongside the code they check |
 | D06 | Use REST for queries and WebSockets for streaming | Bidirectional communication allows future subscription changes. It requires reconnect logic, bounded queues and origin validation |
 | D07 | Persist aggregates in SQLite with seven-day retention by default | Embedded storage avoids a database daemon. Serialize writes and measure retention costs |
-| D08 | Use one optional OpenAI Agents SDK agent with typed read-only tools | The SDK provides orchestration. Enforce budgets, filtering and trace settings in the backend |
+| D08 | Use one optional diagnostic agent with read-only tools and selectable inference | Ollama is local. Gemini requires explicit selection and a backend credential. Select and filter evidence before inference to avoid sampling the model’s own startup load. No automatic cloud fallback |
 | D09 | Start in a local browser and defer Tauri packaging | This shortens the initial feedback cycle. Desktop distribution must later manage the Python process lifecycle |
 | D10 | Use scoped Codex instructions and add skills and reviewers as patterns emerge | Smaller local instructions require explicit discovery when working from the project root |
 | D11 | Use short-lived Git branches and Conventional Commits | Small changes aid review. Require explicit permission before publishing or merging into main |

@@ -1,4 +1,5 @@
 import asyncio
+from collections import deque
 from collections.abc import Callable
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
@@ -88,6 +89,7 @@ class MetricsService:
         self.changed = asyncio.Event()
         self.clients = 0
         self.history = History()
+        self.recent_gpu: deque[Reading[Graphics]] = deque(maxlen=16)
 
     async def sample(self, *, refresh_disk: bool):
         now = asyncio.get_running_loop().time()
@@ -121,6 +123,11 @@ class MetricsService:
         self.latest = Metrics(
             vulkan_heap_bytes=self.heap, memory=memory, **results, **retained
         )
+        gpu = self.latest.gpu
+        if "gpu" in sources and isinstance(gpu, Reading):
+            if self.recent_gpu and gpu.measured_at <= self.recent_gpu[-1].measured_at:
+                self.recent_gpu.clear()
+            self.recent_gpu.append(gpu)
         self.history.observe(
             self.latest, now, int(datetime.now(UTC).timestamp() * 1000)
         )

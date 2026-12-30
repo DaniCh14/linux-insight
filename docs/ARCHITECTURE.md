@@ -12,7 +12,7 @@ Linux sources -> collectors -> monitoring service -> latest snapshot
                                                       |-> diagnostic tools
 Browser question -> chat route -> single agent <-> filtered tool results
                                       |
-                                      +-> OpenAI API (opt-in)
+                                      +-> local Ollama or Google Gemini (opt-in)
 ```
 
 | Workspace | Responsibility |
@@ -25,11 +25,11 @@ Browser question -> chat route -> single agent <-> filtered tool results
 | `backend/app/api/` | HTTP and WebSocket transport, validation and error mapping |
 | `backend/app/ai/` | Single diagnostic agent, function tools, prompt and privacy filters |
 | `backend/tests/` | Deterministic unit tests and Linux/API integration tests |
-| `evals/` | Scenarios for tool choice, grounded conclusions and privacy |
+| `backend/tests/test_diagnosis.py` | Scenarios for tool choice, grounded conclusions and privacy |
 | `scripts/` | Repeatable development and verification commands |
 | `.codex/agents/` and `.agents/skills/` | Development reviews and reusable Codex workflows |
 
-Add each directory when its first concrete file is needed. Collectors are independent of FastAPI, SQLite and the model SDK. Both API routes and diagnostic tools use the same services. The monitoring path must start without loading AI credentials or requiring network access.
+Add each directory when its first concrete file is needed. Collectors are independent of FastAPI, SQLite and Ollama. Both API routes and diagnostic tools use the same services. The monitoring path must start without loading AI credentials or requiring network access.
 
 ## Sampling and transport
 
@@ -70,15 +70,15 @@ Store aggregates in SQLite under the user's local data directory, outside the ch
 
 ## Diagnostic path
 
-The single agent selects from these read-only tools as their data sources become available.
+The [chat route](../backend/README.md#optional-diagnostics) accepts a question and up to two previous exchanges held in tab memory. General chat uses the accepted wording directly. Operational questions default to the monitored host. A short local refresh can repeat the previous screened question with fresh tool results and no previous answers. The system prompt separates device diagnosis from general explanations and requires observable evidence for app attribution. Local keywords select up to five relevant monitoring topics for system or mixed requests. The diagnostic agent runs the matching read-only tools before inference. The model cannot issue commands or request additional data. The backend forwards visible text from Gemini SSE or Ollama NDJSON through a bounded queue. The dashboard renders fragments while waiting for the final report. The chat client has no automatic deadline. Model response reads can wait indefinitely. Stop aborts the dashboard request. A disconnected JSON or streaming client cancels the provider task and releases the diagnosis slot. Connection setup, metadata and monitoring tools retain independent timeouts.
 
 - `get_cpu_usage`, `get_cpu_temperature`, `get_memory_info` and `get_gpu_stats`
 - `get_top_processes`, `get_disk_usage`, `get_network_stats` and `get_battery_info`
 - `get_system_logs`, `get_running_services` and `get_performance_history`
 
-The backend validates parameters, checks freshness, limits results and filters outbound fields. Prefer aggregated log categories and counts. Keep raw log text and arbitrary command execution outside the model interface. Treat all system-sourced text as untrusted.
+Every function takes an empty object. The backend checks freshness on first read and reuses the summary for the rest of the diagnosis. Local screening blocks recognizable sensitive questions and drops suspicious context. Tool results use fixed labels, rounded measurements, aggregates and timestamps in JSON. For Ollama the backend can match the question against all visible process rows before limiting results. It pairs numeric PIDs with CPU and RSS readings and groups recognized executables. Only local summaries include this detail, selected unit states, hardware breakdowns and recent alerts. The sampler keeps the last 16 GPU readings in memory. GPU diagnostics compare the latest sample with a higher peak within 30 seconds. Only local Ollama gets fixed application labels for the top three visible engine contributions per sample. Journal diagnostics aggregate priorities 0–4 over the last hour into severity and category counts with coverage flags. Only local Ollama gets up to eight event summaries with timestamps, allowlisted units, fixed categories and validated error codes. Gemini gets aggregate data only. The session selects this projection before caching evidence or building a prompt. Keep raw log text and arbitrary command execution outside the model interface. Treat all system-sourced text as untrusted.
 
-Only a user-initiated diagnosis may contact the provider. Start with a budget of three model requests and five tool invocations per diagnosis, including retries. Enforce both budgets locally. Disable SDK trace export. Show tool names and outcomes from execution events. Return a partial diagnosis when evidence or budget runs out.
+The verified settings route reads local Ollama metadata and persists the enabled flag, selected model and per-model Gemini reasoning levels outside the repository. Generation requires explicit activation and a user question. Gemini also requires an explicit matching model in the request. The dashboard excludes conversation history from other providers. Only the backend reads the Gemini API key and sends it in a header to the fixed Google API endpoint. Missing metrics do not prevent answering the general parts of a question. Each diagnosis reads one snapshot of those preferences and chooses the temperature from the locally classified intent. For Ollama, check local model metadata before sending summaries for a natural-language response. Enforce a ceiling of three HTTP requests and five tool invocations locally. Only Gemini generation retries HTTP 503 before streaming begins, with one and two seconds of backoff within the same request budget. No redirects, proxy settings or cloud fallback. The dashboard keeps incomplete text visible above tool events and excludes it from history. Show tool names and outcomes from execution events. Return a partial diagnosis when evidence or budget runs out.
 
 ## Development tooling
 

@@ -3,7 +3,7 @@ from time import monotonic
 
 import psutil
 
-from .hardware import link, links
+from .hardware import link, link_state, links
 from .sample import RateStatus, Sample, read_sample
 
 
@@ -16,6 +16,8 @@ class InterfaceStats:
     status: RateStatus
     model: str | None = None
     speed_bits_per_second: int | None = None
+    connected: bool | None = None
+    wireless: bool = False
 
 
 @dataclass(frozen=True)
@@ -64,7 +66,9 @@ def collect_network(
         }
         for name, item in interfaces.items():
             model, speed = link(name, stats)
-            interfaces[name] = replace(item, model=model, speed_bits_per_second=speed)
+            interfaces[name] = replace(
+                item, model=model, speed_bits_per_second=speed, **link_state(name)
+            )
         return NetworkStats(now, interfaces)
 
     return read_sample(read)

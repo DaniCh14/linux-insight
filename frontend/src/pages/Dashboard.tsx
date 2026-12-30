@@ -1,8 +1,13 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { HardwareMonitor } from '../components/HardwareMonitor'
+import { useEffect, useState } from 'react'
 import { SlidersHorizontal, GripVertical, ArrowUp, ArrowDown } from 'lucide-react'
-import { ResourceCard, resources, Traffic, type Resource } from '../components/Metrics'
-import { Processes, FirefoxTabs } from '../components/Processes'
-import { BootTime, Hardware, Drives, systemSummary } from '../components/Hardware'
+import { Diagnostics } from '../components/Diagnostics'
+import { AISettings } from '../components/AISettings'
+import { resources, type Resource } from '../components/Metrics'
+import { Overview } from '../components/Overview'
+import { Processes } from '../components/Processes'
+import { Thermals } from '../components/Thermals'
+import { BootTime, systemSummary } from '../components/Hardware'
 import { Services } from '../components/Services'
 import { History } from '../components/History'
 import { Sidebar, type Page } from '../components/Sidebar'
@@ -11,8 +16,7 @@ import { useMetrics } from '../hooks/useMetrics'
 const titles: Partial<Record<Page, string>> = {
   Settings: 'Settings & Preferences',
   'Power & Thermals': 'Power & Thermals · Sensors',
-  'CPU & RAM': 'Hardware · CPU & RAM',
-  'Storage & Disks': 'Storage & Disks · Network',
+  'Storage & Disks': 'Storage & Network',
 }
 const palette = {
   Neutral: ['#ededed', '#202020'],
@@ -48,10 +52,12 @@ export function Dashboard() {
   const [colors, setColors] = useState<Record<Resource, Color>>({
     CPU: 'Mint',
     RAM: 'Blue',
-    Swap: 'Violet',
+    Battery: 'Mint',
     'Root disk /': 'Amber',
   })
   const { data, history, state, refresh } = useMetrics(interval)
+  const thermal = page === 'Power & Thermals' && data
+  const monitor = page === 'CPU & RAM' || page === 'GPU & Graphics' || page === 'Storage & Disks'
   const status = {
     loading: data ? 'Refreshing measurements…' : 'Loading measurements…',
     fresh: 'Live · Every ' + interval + ' s',
@@ -82,22 +88,29 @@ export function Dashboard() {
           go(name)
         }}
       />
-      <main>
-        <header>
-          <h1>{titles[page] ?? page}</h1>
+      <main className={page === 'Overview' ? 'overview-page' : page === 'Diagnostics' ? 'diagnostics-page' : (monitor || thermal) && data ? 'monitor-page' : undefined}>
+        {monitor && data && (
+          <HardwareMonitor
+            key={page}
+            page={page}
+            data={data}
+            history={history}
+            status={state === 'fresh' ? 'Live' : status[state]}
+            retry={state === 'offline' ? refresh : undefined}
+          />
+        )}
+        {page !== 'Diagnostics' && !thermal && !(monitor && data) && <header>
+          <h1>
+            {titles[page] ?? page}
+          </h1>
           {page === 'Settings' && <p>Changes apply to this tab until reload.</p>}
           {page === 'Processes' && data?.processes.value && (
             <p>{data.processes.value.rows.length} active processes</p>
           )}
-          {data && (page === 'Overview' || page === 'CPU & RAM') && (
+          {data && page === 'Overview' && (
             <p>
-              {systemSummary(data.processor, page === 'Overview')}
-              {page === 'Overview' && data.processor.value?.booted_at && (
-                <>
-                  {' '}
-                  · <BootTime processor={data.processor} />
-                </>
-              )}
+              {systemSummary(data.processor)}
+              <span className="sr-only"><BootTime processor={data.processor} /></span>
             </p>
           )}
           {state !== 'fresh' && (
@@ -106,12 +119,13 @@ export function Dashboard() {
             </p>
           )}
           {state === 'offline' && <button onClick={refresh}>Retry</button>}
-        </header>
-        {state === 'offline' && (
+        </header>}
+        {page !== 'Diagnostics' && state === 'offline' && (
           <p>Check that the local API is running on 127.0.0.1:8000. Retrying automatically.</p>
         )}
         {page === 'Settings' && (
           <div className="settings">
+            <AISettings />
             <section className="card">
               <h2>
                 <SlidersHorizontal /> Display Preferences
@@ -173,30 +187,17 @@ export function Dashboard() {
           </div>
         )}
         {data && page === 'Overview' && (
-          <>
-            <div className="resources">
-              {order.map((resource) => (
-                <div
-                  key={resource}
-                  style={{ '--accent': palette[colors[resource]][light ? 1 : 0] } as CSSProperties}
-                >
-                  <ResourceCard resource={resource} data={data} history={history} />
-                </div>
-              ))}
-            </div>
-            <FirefoxTabs sample={data.processes} live={state === 'fresh'} compact />
-            <Traffic sample={data.network} />
-            <Drives sample={data.drives} />
-          </>
+          <Overview data={data} history={history} order={order} live={state === 'fresh'}
+            color={(resource) => palette[colors[resource]][light ? 1 : 0]} />
         )}
         {page === 'History & Alerts' && <History />}
         {page === 'Services' && <Services online={state === 'fresh'} />}
-        {data && page !== 'Services' && page !== 'History & Alerts' && page !== 'Overview' && page !== 'Settings' && page !== 'Processes' && (
-          <Hardware
-            page={page}
-            data={data}
-            history={history}
-            color={palette[colors.CPU][light ? 1 : 0]}
+        <Diagnostics active={page === 'Diagnostics'} online={state === 'fresh'} retry={state === 'offline' ? refresh : undefined} />
+        {thermal && (
+          <Thermals
+            data={thermal}
+            status={state === 'fresh' ? undefined : status[state]}
+            retry={state === 'offline' ? refresh : undefined}
           />
         )}
         {data && page === 'Processes' && (

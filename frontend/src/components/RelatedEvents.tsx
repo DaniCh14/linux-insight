@@ -5,7 +5,7 @@ import { useInspection } from '../hooks/useInspection'
 
 const levels = ['Emergency', 'Alert', 'Critical', 'Error', 'Warning']
 
-function EventList({ query }: { query: Query }) {
+function EventList({ query, formatTime }: { query: Query; formatTime?: (at: number) => string }) {
   const { result, error } = useInspection(query)
   if (error) return <p role="alert">{error}</p>
   if (!result) return <p role="status">Loading events…</p>
@@ -18,7 +18,7 @@ function EventList({ query }: { query: Query }) {
       <ul>
         {events.map((event, index) => (
           <li key={index}>
-            <time>{new Date(event.at).toLocaleString()}</time>
+            <time>{formatTime ? formatTime(event.at) : new Date(event.at).toLocaleString()}</time>
             <strong className="danger">{levels[event.priority]}</strong>
             {!query.service && <span>{event.service}</span>}
             <span>{event.summary}</span>
@@ -29,7 +29,7 @@ function EventList({ query }: { query: Query }) {
   )
 }
 
-export function RelatedEvents(props: { service: string } | { alertAt: number }) {
+export function RelatedEvents(props: { service: string } | { alertAt: number; formatTime: (at: number) => string }) {
   const [query, setQuery] = useState<Query | null>(null)
   function toggle() {
     if (query) return setQuery(null)
@@ -46,7 +46,7 @@ export function RelatedEvents(props: { service: string } | { alertAt: number }) 
         <ChevronRight size={15} aria-hidden />
         {'service' in props ? 'Warnings & errors · Last hour' : 'Nearby warnings & errors · ±5 min'}
       </button>
-      {query && <EventList query={query} />}
+      {query && <EventList query={query} formatTime={'service' in props ? undefined : props.formatTime} />}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './sidebar.css';
+@import './diagnostics.css';
 
 .shell {
   color-scheme: dark;
@@ -49,16 +50,11 @@ button,
 .control,
 .settings label,
 h2,
-.stats section,
 .filters {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-.thread strong,
-.thread svg {
-  color: var(--mint);
 }
 button,
 select,
@@ -136,7 +132,6 @@ h2 svg {
 .card,
 .resource,
 .traffic,
-.gpu-panel,
 #linux-insight-tabs[data-connected='true'] {
   border-radius: 11px;
   border: 1px solid var(--line);
@@ -148,80 +143,15 @@ h2 svg {
   padding-block: 3px;
 }
 .resources,
-.settings,
-.memory,
-.thermal,
-.stats {
+.settings {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   align-items: start;
 }
-@media (min-width: 1150px) {
-  .stats {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-.stats section {
-  justify-content: start;
-}
-.stats svg {
-  color: var(--muted);
-  flex-shrink: 0;
-}
-.threads {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
-  gap: 10px;
-}
-.thread {
-  display: grid;
-  position: relative;
-  padding: 10px 12px;
-}
-.thread small {
-  color: var(--muted);
-}
-.thread svg {
-  position: absolute;
-  right: 9px;
-  bottom: 12px;
-  width: 36%;
-  height: 44px;
-  overflow: visible;
-}
-.gpu-panel .card,
-.memory .resource {
-  border: 0;
-  padding: 0;
-}
-.gpu-panel .trend {
-  color: var(--mint);
-}
-.gauge,
 .track {
   overflow: hidden;
   border-radius: 10px;
-}
-.gauge {
-  flex: 1;
-  background: var(--track);
-  height: 8px;
-}
-.gauge i {
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, #94b8d5, #ffb355);
-  border-radius: inherit;
-}
-.gauge .charge {
-  background: var(--mint);
-}
-.memory .resource:first-child {
-  --accent: #43c5db;
-}
-.memory .resource:last-child {
-  --accent: #b397ff;
 }
 .resource summary {
   display: grid;
@@ -319,16 +249,12 @@ output {
   padding: 8px 0 20px;
   flex-wrap: wrap;
 }
-.hardware,
 .leaders,
 form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: start;
-}
-.hardware .trend {
-  margin-bottom: 29px;
 }
 .section-title,
 .leaders h2 {
@@ -358,8 +284,7 @@ form {
 }
 main > .traffic,
 main > .card,
-.leaders,
-#linux-insight-tabs[data-compact][data-found='true'] {
+.leaders {
   margin-top: 16px;
 }
 
@@ -530,9 +455,7 @@ form {
 }
 @media (max-width: 1050px) {
   .resources,
-  .memory,
-  .settings,
-  .thermal {
+  .settings {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -546,17 +469,12 @@ form {
   }
 }
 @media (max-width: 600px) {
-  .stats,
   .leaders {
     grid-template-columns: minmax(0, 1fr);
   }
   .card,
-  .traffic,
-  .gpu-panel {
+  .traffic {
     padding: 12px;
-  }
-  .threads {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .resource summary {
     grid-template-columns: 1fr auto;
@@ -592,30 +510,6 @@ form {
   }
   .traffic:not(.card) table {
     min-width: 460px;
-  }
-}
-@media (min-width: 1000px) {
-  .gpu-panel .card {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-  }
-  .gpu-panel .section-title,
-  .gpu-panel .note {
-    grid-column: 1/-1;
-  }
-  .gpu-panel .pair {
-    background: var(--hover);
-    padding: 12px;
-    border-radius: 8px;
-    display: grid;
-    gap: 4px;
-    font-size: 13px;
-  }
-  .gpu-panel .pair strong {
-    text-align: left;
-    max-width: none;
-    font-size: 14px;
   }
 }
 .app-label {
@@ -667,6 +561,31 @@ footer time {
   align-items: end;
   flex-wrap: wrap;
   gap: 8px;
+}
+.history-search .note,
+.history-search [role='alert'] {
+  flex-basis: 100%;
+}
+.history-clock,
+.range-endpoint,
+.range-clock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.history-clock,
+.range-endpoint {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.history-clock {
+  justify-content: space-between;
+}
+.history-search fieldset {
+  min-width: 0;
+}
+.history-search legend {
+  margin-bottom: 5px;
 }
 .history-search input {
   display: block;
@@ -728,9 +647,6 @@ footer time {
   color: #04242f;
   font-weight: 600;
   box-shadow: 0 0 10px #20daf530;
-}
-.history-range > p {
-  margin-top: 8px;
 }
 .session-alerts h2 {
   margin-right: auto;
@@ -880,4 +796,50 @@ footer time {
 }
 .related-events time {
   color: var(--muted);
+}
+
+.ai-settings {
+  grid-column: 1 / -1;
+}
+.model-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.model-controls label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: auto;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+.model-picker {
+  min-width: 0;
+  max-width: 300px;
+}
+.model-controls select {
+  max-width: 100%;
+}
+.model-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.model-actions button {
+  background: var(--hover);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 6px 10px;
+}
+.model-controls p {
+  width: 100%;
+  color: var(--muted);
+  margin: 0;
 }

@@ -1,0 +1,258 @@
+.monitor.storage {
+  --divider: #666971;
+  --secondary: #bdbdc4;
+  --down: #83b1ff;
+  --up: #77edbc;
+  margin: 0 2.8cqw;
+  font-size: clamp(14px, 1.68cqw, 28px);
+  line-height: 1.32;
+}
+.light .storage {
+  --divider: #adb6c2;
+  --secondary: var(--muted);
+  --down: #316cc3;
+  --up: #007661;
+}
+.storage header {
+  padding: 0.72em 0;
+  border-color: var(--divider);
+  gap: 1.35em;
+}
+.storage h1 {
+  font-size: 1.48em;
+}
+.storage header [role='status'] {
+  font-size: 1em;
+  padding-right: 1.7em;
+  border-right: 1px solid var(--divider);
+}
+.storage .streaming:before {
+  background: var(--up);
+}
+.storage header button[aria-label] {
+  border: none;
+  width: 1.4em;
+  height: 1.5em;
+}
+.storage-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 1em 0;
+}
+.storage-columns > section {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  min-width: 0;
+  padding: 0 2.5cqw 0 0.3cqw;
+}
+.storage-columns > section + section {
+  padding: 0 0 0 2.5cqw;
+  border-left: 1px solid var(--edge);
+}
+.storage-device {
+  display: flex;
+  gap: 0.75em;
+  align-items: center;
+  min-height: 7.3em;
+  color: var(--secondary);
+}
+.storage-device > div {
+  min-width: 0;
+  padding-bottom: 0.95em;
+}
+.storage-device select {
+  max-width: 100%;
+  color: inherit;
+  background: var(--bg);
+  border: 0;
+  padding: 0;
+  font: inherit;
+}
+.storage-device select:hover {
+  color: var(--ink);
+}
+.storage-device img {
+  width: 49%;
+  filter: drop-shadow(0 0.4em 0.35em #0009);
+}
+.storage-columns > section + section .storage-device {
+  gap: 1.5em;
+}
+.storage-columns > section + section img,
+.storage-device > svg {
+  width: 30%;
+  height: 7.3em;
+  object-fit: contain;
+  transform: translateY(-0.32em);
+}
+.storage h2 {
+  font-size: 1.15em;
+  color: var(--ink);
+}
+.storage-device h2 {
+  font-size: 1.49em;
+  letter-spacing: -0.025em;
+  margin-bottom: 0.08em;
+}
+.storage-main {
+  min-height: 7.5em;
+  padding-bottom: 0.8em;
+}
+.storage-root {
+  margin-left: 0.5em;
+}
+.storage-number,
+.storage-space,
+.storage-details dt,
+.storage-activity span {
+  color: var(--secondary);
+}
+.storage strong {
+  color: var(--ink);
+  line-height: 1.18;
+  font-weight: 720;
+  letter-spacing: -0.025em;
+}
+.storage-number strong {
+  font-size: 2.45em;
+  margin-right: 0.07em;
+}
+.storage-speed,
+.storage-space,
+.storage-details dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+}
+.storage-speed,
+.storage-space {
+  flex-wrap: wrap;
+}
+.storage-speed > span {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+  font-size: 0.9em;
+}
+.storage-speed svg {
+  width: 2.45em;
+  height: 2.45em;
+  stroke-width: 1.65;
+  color: var(--secondary);
+}
+.storage-speed [data-connected='true'] svg {
+  color: var(--up);
+}
+.storage-bar,
+.storage-bar div {
+  border-radius: 0.2em;
+  height: 0.75em;
+}
+.storage-bar {
+  margin: 0.46em 0 0.35em;
+  background: color-mix(in srgb, var(--track) 85%, var(--secondary));
+}
+.storage-bar div {
+  background: var(--down);
+}
+.storage-space {
+  font-size: 0.83em;
+}
+.storage-activity,
+.storage-details {
+  border-top: 1px solid var(--divider);
+  padding: 0.77em 0 0.99em;
+}
+.storage-activity > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.68em;
+  margin-top: 0.62em;
+}
+.storage-activity > div > div {
+  display: grid;
+  grid-template-columns: 1.4em minmax(0, 1fr);
+  column-gap: 0.6em;
+  row-gap: 0.05em;
+}
+.storage-activity svg {
+  width: 1.4em;
+  height: 1.4em;
+  stroke-width: 2.6;
+  color: var(--down);
+}
+.storage-activity > div > div + div svg {
+  color: var(--up);
+}
+.storage-activity span {
+  grid-column: 2;
+}
+.storage-activity strong {
+  font-size: 1.58em;
+}
+.storage-details dl {
+  margin-top: 0.42em;
+}
+.storage-details dl > div {
+  padding: 0.36em 0.1em;
+}
+.storage-details dl > div + div {
+  border-top: 1px solid var(--edge);
+}
+.storage-details dd {
+  text-align: right;
+}
+@container (max-width: 800px) {
+  .monitor.storage {
+    font-size: clamp(14px, 3.2cqw, 20px);
+    margin: 0 4cqw;
+  }
+  .storage-columns {
+    display: block;
+  }
+  .storage-columns > section,
+  .storage-columns > section + section {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+  .storage-columns > section + section {
+    border-top: 1px solid var(--divider);
+    padding-top: 1.3em;
+  }
+  .storage-main {
+    min-height: 0;
+  }
+  .storage-device img {
+    max-width: 13em;
+  }
+  .storage-device h2 {
+    font-size: 1.25em;
+  }
+  .storage header {
+    gap: 0.65em;
+  }
+  .storage h1 {
+    width: auto;
+    font-size: 1.3em;
+  }
+  .storage header [role='status'] {
+    padding-right: 0.75em;
+  }
+}
+@container (max-width: 420px) {
+  .storage-device img {
+    width: 41%;
+  }
+  .storage-device h2 {
+    font-size: 1.1em;
+  }
+  .storage-activity span {
+    grid-column: 1 / -1;
+  }
+  .storage header h1 {
+    width: 100%;
+  }
+}

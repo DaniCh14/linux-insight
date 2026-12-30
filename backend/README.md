@@ -116,13 +116,15 @@ The aggregate GET and WebSocket return these additional timestamped readings. Mi
 | Source | Interval | Interpretation |
 | --- | --- | --- |
 | processor | 1 s | Estimated time since boot, UTC boot timestamp, uptime source and logical CPU deltas from procfs. `physical_cores` counts distinct sysfs `topology/core_cpus_list` groups for online CPUs and is null if topology is incomplete. It refreshes every 30 seconds or when the online CPU set changes. CPUFreq policy lists identify shared clocks. The scaling frequency is reported in MHz |
-| drives | 1 s | Non-rotational whole devices with a device link in sysfs. The read_bps and write_bps fields use bytes per second from monotonic counter deltas. Removable flash can also qualify |
-| network | 1 s | Driver and PCI model where available. Link speed in bits/s uses psutil or the Wireless Extensions transmit rate. Traffic can include local transfers |
+| drives | 1 s | Non-rotational whole devices with a device link in sysfs. The read_bps and write_bps fields use bytes per second from monotonic counter deltas. Removable flash can also qualify. Optional capacity_bytes uses the whole block device size in 512-byte sectors |
+| network | 1 s | Driver and PCI model where available. Link speed in bits/s uses psutil or the Wireless Extensions transmit rate. Traffic can include local transfers. The wireless flag reflects sysfs wireless or phy80211 entries. The connected field reports carrier state or null when unreadable |
 | gpu | 2 s | DRM sysfs and visible Intel i915 or xe clients. Client descriptors are rediscovered every 30 s. The fallback estimates the busiest engine class from engine-time deltas, capped at 100% |
 | processes | 3 s | Linux process name, PID, start ticks, RSS in bytes and CPU time delta divided by elapsed time. One fully occupied logical CPU is 100%. Multithreaded processes may exceed 100% |
 | sensors | 3 s | Dynamic hwmon temperature and fan inputs. Zero RPM is a valid reading |
 | batteries | 10 s | Charge from capacity. Health is 100 times full divided by design capacity for one battery using either energy or charge in matching units |
 | modules | 30 s | EDAC memory type and module capacity where exposed |
+
+The processor exposes optional sibling lists from core_cpus_list, P/E classes from the cpu_core and cpu_atom PMU CPU lists and maximum frequencies in MHz from cpuinfo_max_freq. The GPU engine_percent map sums visible client counter deltas per engine class, capped at 100% of one engine. Missing baselines and reset counters contribute no estimate. An empty map means no class could be measured.
 
 GPU memory distinguishes dedicated VRAM, shared allocations, resident shared pages and reserved graphics RAM. DRM client totals can miss inaccessible clients and double-count shared buffers. Redacted graphics reservation addresses yield an unknown capacity. Intel integrated graphics are identified by vendor and the conventional integrated PCI function in the absence of reported dedicated capacity.
 
@@ -181,3 +183,59 @@ Three reads and one action can run concurrently. Each read command has three sec
 The application runs without sudo. systemd applies the host Polkit policy and can request authentication through the desktop agent. The browser never handles credentials. If authorization is unavailable, check the desktop session and agent. A 60-second command timeout can leave a submitted job running. Reload state before deciding whether to retry. Stopping a socket-activated service may be temporary. Startup configuration stays unchanged.
 
 Run `uv run --offline --locked pytest -q tests/test_systemd.py tests/test_api.py` from this directory. The tests simulate service operations and permission failures.
+
+## Optional diagnostics
+
+Monitoring works offline without either provider. AI is off by default. Choose a provider in **Diagnostics** or **Settings → AI Settings**. No automatic fallback occurs.
+
+**Google Gemini** supports Gemini Helium and [Gemini 3.1 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite). Create a private `backend/.env` file with permissions 600 and one line containing `GEMINI_API_KEY=` followed by the key. An exported backend variable of the same name takes precedence. The backend reads only this setting from the file. Keep credentials out of the frontend. Select Gemini and enable AI. **Test connection** requests model metadata from Google. Only **Ask Gemini** sends the filtered question, eligible Gemini context and relevant system summaries to Google over HTTPS. Internet access is required and API charges may apply. The chat request must specify the selected Gemini model. Local model discovery may fail without preventing Gemini use.
+
+**Local Ollama** works offline after setup. Install [Ollama](https://ollama.com/download/linux) and check `ollama list`. If needed, download the default model once with `ollama pull qwen2.5:7b`. Subsequent diagnoses need no internet or API key. Keep Ollama running locally.
+
+Select **Settings → AI Settings → Enable AI** to opt in and choose an installed model. The environment supplies initial defaults. For a manual launch with AI enabled, run these commands from `backend/` after stopping any existing API instance.
+
+```bash
+export LINUX_INSIGHT_AI_ENABLED=true
+export OLLAMA_BASE_URL=http://127.0.0.1:11434
+export OLLAMA_MODEL=qwen2.5:7b
+uv run --offline --locked python -m app.api.main
+```
+
+For the desktop launcher, put the following in `~/.config/systemd/user/linux-insight-backend.service.d/ollama.conf` and run `systemctl --user daemon-reload`. Restart the running API with `systemctl --user restart linux-insight-backend` or open the launcher if stopped. After a dashboard change, the saved preferences take precedence over the enable flag and model defaults. Use **Enable AI** to switch off without restarting.
+
+```ini
+[Service]
+Environment=LINUX_INSIGHT_AI_ENABLED=true
+Environment=OLLAMA_BASE_URL=http://127.0.0.1:11434
+Environment=OLLAMA_MODEL=qwen2.5:7b
+```
+
+Open **Diagnostics** in the [dashboard](../frontend/README.md) and choose **Ask Ollama**. Only HTTP on 127.0.0.1 with an explicit port is accepted. Use a local model tag in name:version or namespace/name:version form. The backend checks /api/show for a local GGUF model before sending a chat request to /api/chat. It rejects cloud tags and remote model metadata. No automatic downloads, proxies, redirects or retries. Ollama controls its own generation length. The backend omits `num_predict` and accepts up to 8,000 characters per answer. The local Ollama installation is trusted.
+
+`POST /api/v1/ai/settings` accepts a text/plain JSON body from the verified dashboard. The supported actions are `read`, `refresh`, `test`, `enable` (with a boolean `enabled`) and `select` (with a string `model` and an optional Gemini `level`). The selector includes Gemini alongside up to 256 local tags discovered via `/api/tags` when enabled. Refresh and test are explicit metadata requests even when AI is off. For Ollama, test and selection also check the installed model via `/api/show`. No generation occurs during these operations. The backend atomically saves the switch, model and per-model reasoning preferences to `$XDG_CONFIG_HOME/linux-insight/ollama.json` (default `~/.config/linux-insight/ollama.json`). The chat request can include the expected model name to detect a stale selection.
+
+Gemini requests use the saved reasoning level in `generationConfig.thinkingConfig.thinkingLevel`. Both models start at `MINIMAL` and support `LOW`, `MEDIUM` and `HIGH`. Helium also supports `XHIGH`. Each question uses the level saved at submission. Higher reasoning can increase the delay before visible output. The 2,048-token output budget includes reasoning.
+
+For GPU questions, both providers receive the busiest device's current utilization, known engine percentages and any higher observed peak in the last 30 seconds. The sampler retains up to 16 GPU samples in memory. A current sample older than eight seconds is unavailable. The peak and latest reading can come from different devices or apps.
+
+Only Ollama receives up to three visible app and engine contributions for each reported reading. The Intel DRM collector groups engine counter deltas by a fixed list of executable labels. Multiple descriptors for a client count once. Unrecognized clients and clients shared across different labels are grouped as unidentified. Newly opened descriptors may take 30 seconds to discover and need a baseline. The labels are hints and cannot identify tabs or specific tasks. The percentages describe engine time, can overlap and should not be added. GPU evidence excludes raw client names, PIDs and paths. The extra attribution fields are excluded from HTTP and WebSocket metrics.
+
+For local process questions, the backend searches all visible rows in a snapshot up to ten seconds old. Ask about a recognized application, a PID of up to six digits or an exact executable after “procesul”. Only fixed labels and numeric PIDs identify results. Unknown executables appear as Unidentified. A targeted lookup reports match counts, totals and up to five rows by RSS. General rankings combine the five busiest processes and five largest by RSS, with separate totals for leading multi-process groups. List requests include up to 40 recognized labels. CPU uses 100% per logical CPU. Shared pages can count repeatedly in RSS. Processes sharing a runtime may belong to unrelated jobs. Current readings cannot identify the cause of earlier spikes. Gemini process evidence remains anonymous and aggregate.
+
+Depending on the question and available sensors, Ollama can also receive core activity and frequencies, uptime, temperature ranges, fan RPM, memory module sizes, battery health, GPU memory, disk space, SSD rates and network throughput by interface class. Missing fan data is unavailable. Local history adds means and up to five alerts within ten minutes. Local service summaries include up to 20 known units, prioritizing requested units and failures. No raw process names, command lines or service descriptions are copied into evidence.
+
+For journal questions, Diagnostics reads the newest 200 accessible events from the past hour at priorities 0–4, from emergency through warning. Both providers receive severity and category counts, the check time and a partial coverage flag. Ollama also receives up to eight events ordered by severity and then recency. Each includes UTC time, severity, a recognized service name or `Unidentified`, and a fixed message category. Recognized Linux errno values and systemd exit statuses are included when available. Gemini receives no individual events. Raw messages stay out of both prompts and tool evidence. Classification can miss localized or unfamiliar wording. The exact priority filter in Services is unchanged.
+
+The backend sets `options.temperature` per question. Monitoring, explicit JSON, logs and Linux command topics use 0.0 and take precedence over other wording. Explicit chat or explanation keywords use 0.65. Creative or brainstorming keywords use 0.9. General questions default to 0.65. Replies are plain text inside the API response. The tools remain read-only.
+
+Run `uv run --offline --locked pytest -q tests/test_diagnosis.py tests/test_api.py` for offline evaluations with simulated responses.
+
+`POST /api/v1/chat` requires the dashboard origin and same-user socket checks. Send a text/plain JSON object such as `{"question":"Why is RAM usage high?"}`. The limit is 400 characters per question and 16 KiB for the full body. Optional `history` contains up to two question and answer pairs with at most 1,200 characters per prior answer. One diagnosis runs at a time. Ollama and Gemini generation have no application deadline or response read timeout. Client disconnects cancel pending work for both JSON and streaming requests. Connection, upload, metadata and tool timeouts still apply. Providers may impose their own limits. A tool read has four seconds. The backend limits each question to three HTTP requests and five tool invocations. Partial results retain execution events even on model failure.
+
+The dashboard sends `Accept: application/x-ndjson` on the chat POST. Each UTF-8 line contains a JSON object. Zero or more `{"delta":"text"}` fragments precede a final report with the validated answer, status and tool events. Gemini usage-only events are skipped. Gemini generation retries HTTP 503 twice, after one and two seconds, within the three-request budget. An interrupted stream is never replayed. Ollama’s `done_reason: length` and Gemini’s `MAX_TOKENS` preserve streamed text but leave the final answer null. The final status distinguishes output exhaustion (`output_limit`), HTTP 429 (`rate_limited`), HTTP 503 (`provider_busy`) and timeouts (`timed_out`). A missing final report means the stream was interrupted. Other clients receive the original single JSON report.
+
+System questions default to the monitored machine. With Ollama, ask “Ce aplicații consumă cel mai mult din GPU?” without specifying the computer. For general examples, say “în general”. CPU and memory rankings cannot establish application use of the GPU, disk or network. GPU questions use visible engine contributions. Network and disk tools provide system or device readings only. The prompt asks for measured findings first and explicit limitations when evidence is missing. A model may still make mistakes.
+
+A short local refresh such as “Și acum?” repeats the last screened diagnostic question against fresh readings, excluding past answers. It can look back through up to two turns, skipping another refresh. Other accepted questions retain their wording. Local keyword matching selects up to five [tools](../docs/ARCHITECTURE.md#diagnostic-path) for relevant device questions. Selection can miss intent. General chat needs no measurements. Missing data is labeled so the model can still address other parts of a question. Measurements are summarized as JSON with timestamps, rounded values, provider-specific rankings and counts. Check generated advice against the evidence. Neither web browsing nor command execution is available to the model.
+
+The backend rejects questions with recognizable sensitive content such as credential assignments, email addresses, paths, command lines or logs. It omits matching prior exchanges. This heuristic can miss sensitive text and block harmless input. Avoid private information. The selected model receives accepted messages, including eligible prior turns. Linux Insight writes no conversations to disk.

@@ -14,8 +14,51 @@ const ranges = [
   ['Last 7 days', 168 * hour],
 ] as const
 
-function stamp(time: number | string) {
-  return new Date(time).toLocaleString(undefined, { hourCycle: 'h23' })
+type ClockProps = { twelveHour: boolean }
+
+function twoDigits(value: number) {
+  return String(value).padStart(2, '0')
+}
+
+function RangeEndpoint({ label, initial, twelveHour }: ClockProps & {
+  label: 'From' | 'To'
+  initial: number
+}) {
+  const local = localInput(initial)
+  const [hours, setHours] = useState(() => Number(local.slice(11, 13)))
+  const offset = twelveHour && hours >= 12 ? 12 : 0
+  return (
+    <fieldset>
+      <legend>{label}</legend>
+      <div className="range-endpoint">
+        <input required type="date" aria-label={label + ' date'} name={label}
+          min={earliest.slice(0, 10)} defaultValue={local.slice(0, 10)} />
+        <div className="range-clock">
+          <select aria-label={label + ' hour'} name={label + 'Hour'} value={twoDigits(hours)}
+            onChange={event => setHours(Number(event.target.value))}>
+            {Array.from({ length: twelveHour ? 12 : 24 }, (_, i) => (
+              <option key={i} value={twoDigits(i + offset)}>{twoDigits(twelveHour && !i ? 12 : i)}</option>
+            ))}
+          </select>
+          <span aria-hidden>:</span>
+          <select aria-label={label + ' minute'} name={label + 'Minute'} defaultValue={local.slice(14)}>
+            {Array.from({ length: 60 }, (_, i) => <option key={i}>{twoDigits(i)}</option>)}
+          </select>
+          {twelveHour && (
+            <select aria-label={label + ' AM/PM'} value={offset}
+              onChange={event => setHours(hours % 12 + Number(event.target.value))}>
+              <option value="0">AM</option>
+              <option value="12">PM</option>
+            </select>
+          )}
+        </div>
+      </div>
+    </fieldset>
+  )
+}
+
+function endpoint(fields: FormData, label: 'From' | 'To') {
+  return fields.get(label) + 'T' + fields.get(label + 'Hour') + ':' + fields.get(label + 'Minute')
 }
 
 function localInput(time: number) {
@@ -23,7 +66,7 @@ function localInput(time: number) {
   return new Date(time - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 }
 
-function CustomRange({ period, apply }: { period: Period; apply: (next: Period) => void }) {
+function CustomRange({ period, apply, twelveHour }: ClockProps & { period: Period; apply: (next: Period) => void }) {
   const [error, setError] = useState('')
   const [end] = useState(() => typeof period === 'number' ? Date.now() : period.end)
   const start = Math.max(firstDay, typeof period === 'number' ? end - period : period.start)
@@ -31,8 +74,8 @@ function CustomRange({ period, apply }: { period: Period; apply: (next: Period) 
     <form className="history-search" onSubmit={event => {
       event.preventDefault()
       const fields = new FormData(event.currentTarget)
-      const from = String(fields.get('from'))
-      const to = String(fields.get('to'))
+      const from = endpoint(fields, 'From')
+      const to = endpoint(fields, 'To')
       const start = Date.parse(from)
       const end = Date.parse(to)
       if (!Number.isFinite(start) || !Number.isFinite(end) ||
@@ -52,14 +95,8 @@ function CustomRange({ period, apply }: { period: Period; apply: (next: Period) 
       }
     }}>
       <p className="note">Monitoring started on 24 December 2026.</p>
-      <label>From
-        <input required type="datetime-local" name="from" min={earliest}
-          defaultValue={localInput(start)} />
-      </label>
-      <label>To
-        <input required type="datetime-local" name="to" min={earliest}
-          defaultValue={localInput(end)} />
-      </label>
+      <RangeEndpoint label="From" initial={start} twelveHour={twelveHour} />
+      <RangeEndpoint label="To" initial={end} twelveHour={twelveHour} />
       <button type="submit">Apply range</button>
       {error && <p role="alert">{error}</p>}
     </form>
@@ -68,6 +105,7 @@ function CustomRange({ period, apply }: { period: Period; apply: (next: Period) 
 
 export function History() {
   const [period, setPeriod] = useState<Period>(hour)
+  const [twelveHour, setTwelveHour] = useState(false)
   const [custom, setCustom] = useState(false)
   return (
     <div className="history-page">
@@ -84,10 +122,16 @@ export function History() {
             <button aria-pressed={custom} onClick={() => setCustom(true)}>Custom range</button>
           </div>
         </div>
-        <p>Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
-        {custom && <CustomRange period={period} apply={setPeriod} />}
+        <div className="history-clock">
+          <p>Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
+          <div className="filters" role="group" aria-label="Time format">
+            <button aria-pressed={!twelveHour} onClick={() => setTwelveHour(false)}>24 h</button>
+            <button aria-pressed={twelveHour} onClick={() => setTwelveHour(true)}>12 h (AM/PM)</button>
+          </div>
+        </div>
+        {custom && <CustomRange twelveHour={twelveHour} period={period} apply={setPeriod} />}
       </section>
-      <HistoryView key={JSON.stringify(period)} period={period} />
+      <HistoryView twelveHour={twelveHour} key={JSON.stringify(period)} period={period} />
     </div>
   )
 }
@@ -103,7 +147,7 @@ function duration(seconds: number) {
   return seconds && seconds % 60 === 0 ? seconds / 60 + ' min' : seconds + ' s'
 }
 
-function SessionAlerts({ alerts, rules }: Pick<HistoryPage, 'alerts' | 'rules'>) {
+function SessionAlerts({ alerts, rules, stamp }: Pick<HistoryPage, 'alerts' | 'rules'> & { stamp: (time: string | number) => string }) {
   const [open, setOpen] = useState(false)
   const metrics = Object.keys(rules) as (keyof typeof labels)[]
   return (
@@ -128,7 +172,7 @@ function SessionAlerts({ alerts, rules }: Pick<HistoryPage, 'alerts' | 'rules'>)
             <div className="pair" key={alert.metric + alert.measured_at} data-metric={alert.metric}>
               <strong>{labels[alert.metric]} · {alert.value.toFixed(1)}%</strong>
               <time dateTime={alert.measured_at}>{stamp(alert.measured_at)}</time>
-              <RelatedEvents alertAt={Date.parse(alert.measured_at)} />
+              <RelatedEvents formatTime={stamp} alertAt={Date.parse(alert.measured_at)} />
             </div>
           ))}
           {!metrics.length && <p>No alert rules configured.</p>}
@@ -150,7 +194,10 @@ function SessionAlerts({ alerts, rules }: Pick<HistoryPage, 'alerts' | 'rules'>)
   )
 }
 
-function HistoryView({ period }: { period: Period }) {
+function HistoryView({ period, twelveHour }: ClockProps & { period: Period }) {
+  function stamp(time: string | number) {
+    return new Date(time).toLocaleString(undefined, { hourCycle: twelveHour ? 'h12' : 'h23' })
+  }
   const { data, failed } = useHistory(period)
   if (!data) return <p role="status">{failed ? 'History disconnected. Retrying…' : 'Loading history…'}</p>
   const { rows, alerts, rules } = data
@@ -158,7 +205,7 @@ function HistoryView({ period }: { period: Period }) {
     <>
       {failed && <p role="alert">History disconnected. Showing stale results.</p>}
       {!data.configured && <p role="alert">Invalid backend settings. Check the effective rules and retention below.</p>}
-      <SessionAlerts alerts={alerts} rules={rules} />
+      <SessionAlerts stamp={stamp} alerts={alerts} rules={rules} />
       <section className="card history-usage">
         <h2>Average usage · {data.retention_days} {data.retention_days === 1 ? 'day' : 'days'} retained</h2>
         {!data.available && <p role="alert">History storage unavailable. Records may be incomplete.</p>}

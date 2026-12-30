@@ -37,6 +37,8 @@ class Disk(Capacity):
 
 
 class Interface(Response):
+    connected: bool | None = None
+    wireless: bool = False
     speed_bits_per_second: Bytes | None
     model: str | None
     received_bytes: Bytes

@@ -1,0 +1,489 @@
+main.monitor-page {
+  width: 100%;
+  padding: 0 0 32px;
+  container-type: inline-size;
+}
+.monitor {
+  --edge: #424953;
+  --green: #47eaba;
+  --orange: #ffa51a;
+  --blue: #95a7ff;
+  --surface: #101215;
+  --pad: clamp(14px, 1.65cqw, 26px);
+  font-size: clamp(14px, 1.34cqw, 20px);
+}
+.light .monitor {
+  --edge: #c2cbd5;
+  --green: #007057;
+  --orange: #ab5200;
+  --blue: #405db1;
+  --surface: white;
+}
+.monitor header,
+.monitor h1,
+.monitor-uptime,
+.monitor [role='status'],
+.identity,
+.spread,
+.summary,
+.legend,
+.legend span,
+.spec,
+.engine {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+}
+.monitor header {
+  margin: 0;
+  padding: 0.48em var(--pad);
+  border-bottom: 1px solid var(--edge);
+  flex-wrap: wrap;
+}
+.monitor h1 {
+  margin-right: auto;
+  gap: 0.7em;
+  font-size: 1.32em;
+  letter-spacing: -0.02em;
+  font-weight: 720;
+}
+.monitor h1 svg {
+  width: 1.25em;
+  height: 1.25em;
+}
+.monitor h2 {
+  font-size: 1.31em;
+  letter-spacing: -0.012em;
+  font-weight: 710;
+  line-height: 1.3;
+}
+.monitor header button,
+.monitor header select {
+  font-size: 0.92em;
+  height: 2.1em;
+  background: transparent;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+}
+.monitor header button[aria-label] {
+  width: 2.15em;
+  padding: 0;
+}
+.monitor header button svg {
+  width: 1em;
+  fill: currentColor;
+}
+.monitor header button:hover,
+.monitor header select:hover {
+  background: var(--hover);
+}
+.monitor header option {
+  background: var(--panel);
+}
+.monitor [role='status'],
+.monitor-uptime {
+  font-size: 0.92em;
+  gap: 0.5em;
+}
+.monitor .streaming:before,
+.monitor .frozen:before {
+  content: '';
+  border-radius: 50%;
+  width: 0.62em;
+  height: 0.62em;
+  background: var(--green);
+}
+.monitor .frozen:before {
+  background: var(--muted);
+}
+.monitor-uptime {
+  padding-right: 1.2em;
+  border-right: 1px solid var(--edge);
+}
+.cpu-layout,
+.core-groups,
+.gpu-bottom {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cpu-layout {
+  grid-template-columns: 30.5% minmax(0, 1fr);
+}
+.specs,
+.cpu-stats {
+  padding: var(--pad);
+  min-width: 0;
+}
+.specs {
+  background: var(--surface);
+  border-right: 1px solid var(--edge);
+}
+.specs img {
+  width: 104%;
+  margin: 1cqw -2% 1.6cqw;
+  filter: drop-shadow(0 0.6em 0.6em #0009);
+}
+.specs > h2,
+.identity h2 {
+  font-size: 1.64em;
+  letter-spacing: -0.025em;
+  flex-wrap: wrap;
+  gap: 0.65em;
+}
+.specs > p {
+  font-size: 1em;
+}
+.specs > .spec:first-of-type {
+  margin-top: 1.1em;
+}
+.spec,
+.spread {
+  justify-content: space-between;
+}
+.spread,
+.summary {
+  flex-wrap: wrap;
+  gap: 0.5em;
+}
+.spec {
+  padding: 0.37em 0;
+  gap: 0.5em;
+}
+.spec strong {
+  text-align: right;
+  font-weight: 600;
+}
+.spec + .spec,
+.engine + .engine {
+  border-top: 1px solid var(--edge);
+}
+.ram,
+.core-title {
+  margin-top: 1em;
+  border-top: 1px solid var(--edge);
+  padding-top: 1em;
+}
+.ram div > strong:first-child,
+.gpu-bottom div > strong:first-child {
+  font-size: 2em;
+  letter-spacing: -0.025em;
+  margin-right: 0.2em;
+}
+.bar {
+  height: 0.73em;
+  background: var(--track);
+  border-radius: 0.23em;
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--green);
+  border-radius: inherit;
+}
+.ram .bar {
+  margin: 0.5em 0 0.8em;
+}
+.ram .bar i {
+  background: linear-gradient(90deg, #758bff, #9dafff);
+}
+.big {
+  font-size: 2.55em;
+  letter-spacing: -0.03em;
+  line-height: 1.5;
+}
+.legend span {
+  gap: 0.65em;
+}
+.legend span:before {
+  content: '';
+  width: 1.7em;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--green);
+}
+.legend span:first-child:before {
+  background: var(--orange);
+}
+.monitor .trend {
+  --accent: var(--orange);
+  height: clamp(142px, 11.4cqw, 210px);
+  margin: 0.6em 0.6em 2.8em 3em;
+  border: 0;
+  background:
+    linear-gradient(to right, var(--edge) 1px, transparent 1px) left center/16.66667% 96.154%
+      repeat-x,
+    linear-gradient(var(--edge) 1px, transparent 1px) left 2.55%/100% 24.038% repeat-y;
+}
+.monitor .trend:after {
+  content: '';
+  position: absolute;
+  inset: 1.92% 0;
+  border-right: 1px solid var(--edge);
+  pointer-events: none;
+}
+.monitor .scale {
+  display: none;
+}
+.axis-x,
+.axis-y {
+  position: absolute;
+  color: var(--ink);
+  font-size: 0.88em;
+  white-space: nowrap;
+}
+.axis-x {
+  top: 102%;
+  transform: translateX(-50%);
+}
+.axis-y {
+  right: calc(100% + 0.6em);
+  transform: translateY(50%);
+}
+.core-groups {
+  margin-top: 1em;
+  border-bottom: 1px solid var(--edge);
+}
+.cores {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.group-P {
+  --green: var(--orange);
+  padding-right: 1.2em;
+  border-right: 1px solid var(--edge);
+}
+.group-E {
+  padding-left: 1.2em;
+}
+.cores h2 {
+  color: var(--green);
+  gap: 0.65em;
+  margin-bottom: 0.22em;
+}
+.cores h2 svg {
+  color: inherit;
+  width: 1.28em;
+  height: 1.28em;
+}
+.cores h2 ~ div {
+  padding-left: 2.55em;
+}
+.core-list {
+  margin-top: 0.55em;
+  display: grid;
+  flex: 1;
+  grid-auto-rows: 1fr;
+}
+.group-CPU .core-list,
+.core-groups:has(.group-CPU) {
+  grid-column: 1/-1;
+}
+.group-CPU .core-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  column-gap: 2em;
+}
+.core {
+  display: grid;
+  grid-template-columns: 2.5em minmax(0, 1fr) 4.5em 6em;
+  align-items: center;
+  text-align: right;
+  font-size: 0.94em;
+  padding: 0.26em 0;
+  line-height: 1.36;
+  box-shadow: 0 1px var(--edge);
+}
+.core b {
+  text-align: left;
+}
+.group-CPU .core {
+  grid-template-columns: 4em minmax(0, 1fr) 4.5em 6em;
+}
+.spark {
+  width: 100%;
+  height: 1.25em;
+  overflow: visible;
+}
+.monitor details {
+  padding: 0.7em var(--pad);
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.monitor details summary {
+  color: var(--muted);
+}
+.monitor details[open] summary {
+  margin-bottom: 1em;
+}
+.graphics {
+  padding: 0 3cqw;
+}
+.graphics header {
+  padding: 0.85em 0.75em;
+  margin-inline: 0.75em;
+  padding-inline: 0;
+}
+.graphics h1 {
+  font-size: 1.7em;
+}
+.identity {
+  padding: 0.65em 0.8em;
+  gap: 1.2em;
+}
+.identity img {
+  width: 11.5%;
+  filter: drop-shadow(0 5px 5px #0008);
+}
+.identity > div {
+  border-left: 1px solid var(--edge);
+  padding-left: 1.2em;
+}
+.identity small {
+  padding: 0 0.5em;
+  border: 1px solid;
+  border-radius: 5px;
+  font-weight: 400;
+  font-size: 0.55em;
+  letter-spacing: 0;
+}
+.identity > span {
+  margin-left: auto;
+}
+.identity b {
+  font: 600 1.2em monospace;
+}
+.instrument {
+  border-radius: 10px;
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  padding: 0.9em 1.35em;
+}
+.instrument h2 {
+  font-size: 1.12em;
+}
+.summary span {
+  margin-left: 0.7em;
+  border-left: 1px solid var(--edge);
+  padding-left: 1.2em;
+}
+.summary b {
+  font-size: 1.1em;
+}
+.graphics .big {
+  font-size: 2.8em;
+  line-height: 1.28;
+}
+.graphics .big small {
+  color: var(--green);
+  font-size: 0.68em;
+}
+.graphics .trend {
+  --accent: var(--green);
+  margin: 1.1em 0.45em 2em 2.4em;
+}
+.graphics .trend i {
+  width: 0.42em;
+  height: 0.42em;
+}
+.gpu-bottom {
+  gap: 1.2em;
+  margin: 1.2em 0;
+}
+.gpu-bottom .instrument {
+  min-width: 0;
+}
+.gpu-bottom .spark {
+  --green: var(--blue);
+  color: var(--blue);
+  height: 3.3em;
+  margin: 0.55em 0 0.7em;
+}
+.gpu-bottom .spec {
+  border-top: 1px solid var(--edge);
+  padding-bottom: 0;
+}
+.engine {
+  display: grid;
+  grid-template-columns: 7em 1fr 4em;
+  text-align: right;
+  padding: 0.67em 0;
+}
+.engine span {
+  text-align: left;
+}
+.gpu-bottom h2 {
+  margin-bottom: 0.55em;
+}
+@container (max-width:980px) {
+  .cpu-layout {
+    grid-template-columns: 32% minmax(0, 1fr);
+  }
+  .core-groups {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1em;
+  }
+  .cores {
+    padding: 0;
+    border: 0;
+  }
+  .engine {
+    grid-template-columns: 6em 1fr 4em;
+    gap: 0.45em;
+  }
+  .specs > h2 {
+    font-size: 1.35em;
+  }
+}
+@container (max-width:740px) {
+  .cpu-layout,
+  .gpu-bottom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .specs {
+    border: 0;
+  }
+  .specs img {
+    width: 50%;
+    max-width: 230px;
+    margin: 0 auto 1em;
+  }
+  .monitor header {
+    gap: 0.7em;
+  }
+  .monitor h1 {
+    width: 100%;
+  }
+  .identity {
+    flex-wrap: wrap;
+    padding: 1em 0;
+  }
+  .identity img {
+    width: 20%;
+  }
+  .identity > div {
+    flex: 1;
+  }
+  .identity h2 {
+    font-size: 1.3em;
+  }
+  .identity > span {
+    margin: 0;
+  }
+  .graphics header {
+    margin: 0;
+  }
+  .instrument {
+    padding: 1em;
+  }
+  .monitor .trend {
+    font-size: 12px;
+  }
+  .summary {
+    font-size: 0.9em;
+  }
+  .monitor-uptime {
+    width: 100%;
+    border: 0;
+  }
+}

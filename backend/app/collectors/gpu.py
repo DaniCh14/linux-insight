@@ -5,7 +5,36 @@ from collections import Counter
 from time import monotonic
 
 from . import hardware as hw
+from .applications import executable
 from .sample import read_sample
+
+# Fixed display hints only. Never retain arbitrary process strings in GPU data.
+GPU_APPS = {
+    "firefox": "Firefox",
+    "firefox-bin": "Firefox",
+    "chrome": "Chrome",
+    "chromium": "Chromium",
+    "chromium-browser": "Chromium",
+    "brave": "Brave",
+    "msedge": "Edge",
+    "gnome-shell": "GNOME Shell",
+    "kwin_wayland": "KWin",
+    "kwin_x11": "KWin",
+    "xorg": "Xorg",
+    "xwayland": "Xwayland",
+    "code": "VS Code",
+    "discord": "Discord",
+    "obs": "OBS Studio",
+    "vlc": "VLC",
+    "mpv": "mpv",
+    "ffmpeg": "FFmpeg",
+    "blender": "Blender",
+    "steam": "Steam",
+    "steamwebhelper": "Steam",
+    "ollama": "Ollama",
+    "ollama_llama_server": "Ollama",
+}
+UNKNOWN = "Unidentified clients"
 
 
 def discover():
@@ -27,6 +56,7 @@ def discover():
 
 def clients(paths):
     result = {}
+    apps = {}
     for path in paths:
         data = hw.fields(path)
         if (
@@ -34,7 +64,16 @@ def clients(paths):
             and "drm-client-id" in data
             and "drm-pdev" in data
         ):
-            result[data["drm-pdev"], data["drm-client-id"]] = data
+            proc = path.parent.parent
+            if proc not in apps:
+                apps[proc] = GPU_APPS.get((executable(proc) or "").casefold(), UNKNOWN)
+            key = data["drm-pdev"], data["drm-client-id"]
+            label = apps[proc]
+            # One DRM file can be shared by multiple processes.
+            if key in result and result[key]["app"] != label:
+                label = UNKNOWN
+            data["app"] = label
+            result[key] = data
     return result
 
 
@@ -112,20 +151,39 @@ def collect_gpu(previous=None):
         for card in cards:
             device = card / "device"
             pci = device.resolve().name
-            engines, memory = accounting(
-                {client: data for (slot, client), data in rows.items() if slot == pci}
-            )
+            visible = {
+                client: data for (slot, client), data in rows.items() if slot == pci
+            }
+            engines, memory = accounting(visible)
+            owners = {
+                client: row.get("app", UNKNOWN) for client, row in visible.items()
+            }
             usage = hw.number(device / "gpu_busy_percent")
             source = "DRM sysfs"
             before = old["devices"].get(card.name) if old else None
-            if usage is None and before and now > old["time"]:
+            percentages = {}
+            apps = {}
+            if before and now > old["time"]:
                 busy = Counter()
+                contributions = Counter()
+                scale = (now - old["time"]) * 1e7
                 for key, value in engines.items():
                     prior = before["engines"].get(key)
                     if prior is not None and value >= prior:
-                        busy[key[1]] += value - prior
-                if busy:
-                    usage = min(100, max(busy.values()) / ((now - old["time"]) * 1e7))
+                        client, field = key
+                        engine = field.removeprefix("drm-engine-")
+                        delta = value - prior
+                        busy[engine] += delta
+                        owner = owners[client]
+                        if before["owners"].get(client) != owner:
+                            owner = UNKNOWN
+                        if delta:
+                            contributions[owner, engine] += delta
+                percentages = {k: min(100, v / scale) for k, v in busy.items()}
+                for (owner, engine), delta in contributions.items():
+                    apps.setdefault(owner, {})[engine] = min(100, delta / scale)
+                if percentages and usage is None:
+                    usage = max(percentages.values())
                     source = "DRM fdinfo · busiest engine class (visible clients)"
             vram = hw.number(device / "mem_info_vram_used")
             devices[card.name] = {
@@ -144,6 +202,9 @@ def collect_gpu(previous=None):
                 "vram_used_bytes": vram if vram is not None else memory.get("vram"),
                 "vram_total_bytes": hw.number(device / "mem_info_vram_total"),
                 "engines": engines,
+                "owners": owners,
+                "app_engine_percent": apps,
+                "engine_percent": percentages,
             }
         return {"time": now, "devices": devices, "paths": paths, "due": due}
 

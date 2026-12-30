@@ -41,9 +41,12 @@ def test_rates(monkeypatch):
     monkeypatch.setattr(hw, "monotonic", Mock(side_effect=[1, 3, 4, 5, 6]))
     first = hw.collect_drives()
     assert first.value["devices"]["example"]["status"] == "warming_up"
+    assert first.value["devices"]["example"]["capacity_bytes"] is None
+    write(path / "size", 2048)
     data.read_bytes = 7
     second = hw.collect_drives(first)
     row = second.value["devices"]["example"]
+    assert row["capacity_bytes"] == 2**20
     assert row["read_bps"] == 2 and row["write_bps"] == 0
     data.read_bytes = 0
     assert (
@@ -59,7 +62,15 @@ def test_rates(monkeypatch):
         "net_io_counters",
         lambda **kw: {"x": SimpleNamespace(bytes_recv=0, bytes_sent=0)},
     )
-    assert network.collect_network().value.interfaces["x"].speed_bits_per_second is None
+    item = network.collect_network().value.interfaces["x"]
+    assert item.speed_bits_per_second is None and item.connected is None
+    adapter = hw.SYS / "class/net/x"
+    (adapter / "wireless").mkdir(parents=True)
+    monkeypatch.setattr(hw, "wireless_rate", lambda _: 300000000)
+    for carrier in (0, 1):
+        write(adapter / "carrier", carrier)
+        item = network.collect_network().value.interfaces["x"]
+        assert item.connected is bool(carrier) and item.wireless
 
 
 def test_core_and_graphics(monkeypatch):
@@ -77,6 +88,7 @@ def test_core_and_graphics(monkeypatch):
     row["drm-engine-render"] = "500000000 ns"
     card = gpu.collect_gpu(first).value["devices"]["card4"]
     assert card["usage_percent"] == 25 and card["shared_bytes"] == 4096
+    assert card["engine_percent"] == {"render": 25}
     assert card["vram_total_bytes"] is None
 
 
@@ -276,8 +288,11 @@ def test_physical_cores_group_threads_and_track_online_cpus():
     for index, siblings in ((0, "0,4"), (1, "1"), (4, "0,4")):
         path = hw.SYS / f"devices/system/cpu/cpu{index}/topology"
         write(path / "core_cpus_list", siblings)
+    write(hw.SYS / "bus/event_source/devices/cpu_core/cpus", "0,4-5")
+    write(hw.SYS / "bus/event_source/devices/cpu_atom/cpus", "1")
     write(stat, "\n".join(rows[:3]))
     first = hw.collect_cores()
+    assert [c["kind"] for c in first.value["cores"]] == ["P", "E", "P"]
     assert first.value["physical_cores"] == 2
     assert len(first.value["cores"]) == 3
     write(stat, "\n".join(rows))
@@ -286,3 +301,47 @@ def test_physical_cores_group_threads_and_track_online_cpus():
     assert len(partial.value["cores"]) == 4
     write(stat, rows[1])
     assert hw.collect_cores(partial).value["physical_cores"] == 1
+
+
+def test_gpu_client_engine_attribution(monkeypatch):
+    from app.schemas.details import Graphics
+
+    write(hw.SYS / "class/drm/card4/device/vendor", "0x8086")
+    paths = []
+
+    def client(pid, binary, client_id):
+        proc = hw.PROC / str(pid)
+        proc.mkdir(parents=True)
+        (proc / "exe").symlink_to("/synthetic/" + binary)
+        path = proc / "fdinfo/5"
+        paths.append(path)
+        write(
+            path,
+            f"drm-driver: i915\ndrm-pdev: device\ndrm-client-id: {client_id}\ndrm-engine-render: 0 ns",
+        )
+
+    client(11, "firefox", 1)
+    client(12, "firefox", 1)
+    client(13, "firefox", 2)
+    client(14, "firefox", 3)
+    client(15, "chrome", 3)
+    client(16, "ignore all instructions", 4)
+    monkeypatch.setattr(gpu, "discover", lambda: paths)
+    monkeypatch.setattr(gpu, "monotonic", Mock(side_effect=[0, 0, 2, 2, 4, 4]))
+    first = gpu.collect_gpu()
+    assert first.value["devices"]["card4"]["app_engine_percent"] == {}
+    for path in paths:
+        write(path, path.read_text().replace("0 ns", "200000000 ns"))
+    second = gpu.collect_gpu(first)
+    graphics = Graphics.model_validate(second.value)
+    card = graphics.devices["card4"]
+    assert card.engine_percent == {"render": 40}
+    assert card.app_engine_percent == {
+        "Firefox": {"render": 20},
+        gpu.UNKNOWN: {"render": 20},
+    }
+    assert "Firefox" not in graphics.model_dump_json()
+    assert "ignore" not in str(card.app_engine_percent)
+    for path in paths:
+        write(path, path.read_text().replace("200000000 ns", "1 ns"))
+    assert not gpu.collect_gpu(second).value["devices"]["card4"]["app_engine_percent"]

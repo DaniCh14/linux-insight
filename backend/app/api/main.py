@@ -1,4 +1,5 @@
 import asyncio
+import json
 import re
 from contextlib import suppress
 
@@ -12,9 +13,11 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from fastapi.exceptions import ResponseValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import ValidationError
 
+from app.ai import preferences
+from app.ai.diagnosis import Question, Report, diagnose
 from app.collectors.applications import matching_windows
 from app.collectors.media import matching_media
 from app.schemas.details import DesktopMatch
@@ -40,6 +43,8 @@ PORT = 8000
 LOCAL_HOSTS = {f"{HOST}:{PORT}", f"localhost:{PORT}"}
 
 
+AI_SETTINGS = "/api/v1/ai/settings"
+CHAT = "/api/v1/chat"
 SERVICES = "/api/v1/services"
 LOGS = "/api/v1/logs"
 CONTROL = "/api/v1/services/control"
@@ -50,6 +55,8 @@ VIEWERS = {"http://127.0.0.1:5173", "http://127.0.0.1:4173"}
 
 
 def create_app() -> FastAPI:
+    settings_lock = asyncio.Lock()
+    diagnosis = asyncio.Lock()
     actions = Actions()
     browser = firefox_session()
     tab_lookup = asyncio.Lock()
@@ -71,7 +78,8 @@ def create_app() -> FastAPI:
             and origins[0] in VIEWERS
         )
         private_post = (
-            request.url.path in {ACTION, WINDOWS, TABS, SERVICES, LOGS, CONTROL}
+            request.url.path
+            in {AI_SETTINGS, CHAT, ACTION, WINDOWS, TABS, SERVICES, LOGS, CONTROL}
             and request.method == "POST"
         )
         if (
@@ -107,12 +115,12 @@ def create_app() -> FastAPI:
             dashboard_owner, request.client.port, viewer_port, PORT
         )
 
-    async def payload(request: Request) -> bytearray | None:
+    async def payload(request: Request, limit: int = 1024) -> bytearray | None:
         if request.headers.get("content-type", "").split(";")[0] != "text/plain":
             return None
         raw = bytearray()
         async for chunk in request.stream():
-            if len(raw) + len(chunk) > 1024:
+            if len(raw) + len(chunk) > limit:
                 return None
             raw.extend(chunk)
         return raw
@@ -129,6 +137,77 @@ def create_app() -> FastAPI:
         if not 0 < end - start <= 31 * 86400000:
             raise HTTPException(422, "invalid_range")
         return await service.history.page(end, start)
+
+    @app.post(AI_SETTINGS)
+    async def ai_settings(request: Request) -> preferences.State:
+        raw = await payload(request)
+        try:
+            command = preferences.Command.model_validate_json(raw or b"")
+        except ValidationError:
+            raise HTTPException(422, "invalid_settings") from None
+        if lookup.locked():
+            raise HTTPException(429, "busy")
+        async with lookup:
+            if not await verified(request):
+                raise HTTPException(403, "forbidden")
+            async with settings_lock:
+                return await preferences.update(command)
+
+    async def stream_chat(question: Question):
+        queue: asyncio.Queue[str | Report] = asyncio.Queue(maxsize=16)
+
+        async def produce():
+            if diagnosis.locked():
+                await queue.put(Report(status="busy"))
+                return
+            async with diagnosis:
+                report = await diagnose(service, question, queue.put)
+            await queue.put(report)
+
+        async with asyncio.TaskGroup() as group:
+            task = group.create_task(produce())
+            try:
+                while True:
+                    item = await queue.get()
+                    if isinstance(item, Report):
+                        yield item.model_dump_json() + "\n"
+                        return
+                    yield json.dumps({"delta": item}, ensure_ascii=False) + "\n"
+            finally:
+                task.cancel()
+
+    @app.post(CHAT, response_model=Report)
+    async def chat(request: Request) -> Report | StreamingResponse:
+        raw = await payload(request, limit=16384)
+        try:
+            question = Question.model_validate_json(raw or b"")
+        except ValidationError:
+            raise HTTPException(422, "invalid_question") from None
+        if request.headers.get("accept") == "application/x-ndjson":
+            if not await verified(request):
+                raise HTTPException(403, "forbidden")
+            return StreamingResponse(
+                stream_chat(question),
+                media_type="application/x-ndjson",
+                headers={"X-Content-Type-Options": "nosniff"},
+            )
+        if diagnosis.locked():
+            return Report(status="busy")
+        async with diagnosis:
+            if not await verified(request):
+                raise HTTPException(403, "forbidden")
+            # A JSON client can disappear while waiting for the first model token.
+            async with asyncio.TaskGroup() as group:
+                generation = group.create_task(diagnose(service, question))
+                disconnect = group.create_task(request.receive())
+                await asyncio.wait(
+                    (generation, disconnect), return_when=asyncio.FIRST_COMPLETED
+                )
+                if generation.done():
+                    disconnect.cancel()
+                    return generation.result()
+                generation.cancel()
+                return Report(status="failed")
 
     @app.post(SERVICES)
     @app.post(LOGS)

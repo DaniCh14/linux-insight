@@ -85,16 +85,40 @@ test('loads a snapshot, preserving zeros, reserved disk space and UTC times', ()
   expect(screen.getByText(/Live ·/)).toBeTruthy()
   for (const text of [
     '0.0',
-    '1 KiB of 4 KiB used',
+    '1 of 4 KiB',
     'No capacity configured',
-    '512 B of 1 KiB used',
+    '512 B of 1 KiB',
     'test0',
     '1 KiB/s',
     '0 B/s',
   ]) {
-    expect(screen.getByText(text)).toBeTruthy()
+    expect(screen.getAllByText(text).length).toBeGreaterThan(0)
   }
   expect(screen.getAllByText('10:20:30 UTC')).toHaveLength(6)
+})
+
+test('overview uses live sensors, battery, drive, connected adapter and grouped process readings', () => {
+  render(<Dashboard />)
+  const data = structuredClone(snapshot)
+  const adapters = data.network.value!.interfaces
+  adapters.wlan5 = { ...adapters.test0!, connected: true, wireless: true, speed_bits_per_second: 240000000 }
+  const row = { application: 'Editor', name: 'worker', executable: 'edit', owned: true, start: 5,
+    cpu_percent: 3, rss_bytes: 2 ** 20 }
+  sockets[0]!.sendSample({
+    ...data,
+    batteries: { ...ok, value: [{ name: 'BAT7', charge_percent: 59, health_percent: 93.2 }] },
+    sensors: { ...ok, value: [{ name: 'coretemp · Package id 0', unit: '°C', value: 53 }] },
+    drives: { ...ok, value: { devices: { sda: { model: null, status: 'ok', read_bps: 2048, write_bps: 0 } } } },
+    processes: { ...ok, value: { rows: [{ ...row, pid: 7 }, { ...row, pid: 8 }] } },
+  })
+  expect(within(screen.getByTitle('Inspect all network interfaces')).getByText('240 Mb/s')).toBeTruthy()
+  for (const text of ['53 °C', 'BAT7', '59%', 'Wi-Fi', 'Editor', '6.0%', '2 MiB'])
+    expect(screen.getByText(text)).toBeTruthy()
+  expect(screen.getByText(/Health 93.2%/).querySelector('.health-icon')).toBeTruthy()
+  expect(screen.getByTitle('sda').textContent).toContain('Read 2 KiB/s')
+  sockets[0]!.sendSample(next(1))
+  expect(screen.queryByText('Editor')).toBeNull()
+  expect(screen.queryByText('53 °C')).toBeNull()
 })
 
 test('isolates failed sources and explains missing rates', () => {
@@ -107,7 +131,7 @@ test('isolates failed sources and explains missing rates', () => {
   expect(screen.getByText('Access denied')).toBeTruthy()
   expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(0)
   expect(screen.getByText('Counter reset')).toBeTruthy()
-  expect(screen.getByText('test0')).toBeTruthy()
+  expect(screen.getAllByText('test0').length).toBeGreaterThan(0)
 })
 
 function advance(ms: number) {
@@ -134,7 +158,7 @@ test('retries automatically with backoff and displays gaps after invalid data', 
   sockets[2]!.sendSample(snapshot)
   sockets[2]!.sendSample({})
   expect(screen.getByText(/Showing stale data/)).toBeTruthy()
-  expect(screen.getByText('test0')).toBeTruthy()
+  expect(screen.getAllByText('test0').length).toBeGreaterThan(0)
   advance(1000)
   sockets[3]!.sendSample(next(1))
   expect(screen.getByText(/Live ·/)).toBeTruthy()
@@ -277,6 +301,7 @@ test('separates integrated memory from dedicated VRAM, health and charge', () =>
     value: {
       devices: {
         card9: {
+          engine_percent: { render: 0, video: 2.1 },
           model: 'Intel',
           integrated: true,
           source: 'DRM',
@@ -299,15 +324,78 @@ test('separates integrated memory from dedicated VRAM, health and charge', () =>
     batteries: { ...ok, value: [{ name: 'BAT9', charge_percent: 70, health_percent: 90 }] },
   })
   fireEvent.click(screen.getByText('GPU & Graphics'))
+  expect(screen.getByText('Render / 3D')).toBeTruthy()
+  expect(screen.getByText('2.1%')).toBeTruthy()
   expect(screen.getByText(/3 GiB · shared/)).toBeTruthy()
   expect(screen.getByText(/Integrated · Uses system RAM/)).toBeTruthy()
   expect(screen.getByText('0 B allocated / Unavailable total')).toBeTruthy()
+  sockets[0]!.sendSample({ ...next(1), gpu })
+  const later = next(2)
+  sockets[0]!.sendSample({
+    ...later,
+    batteries: { ...ok, value: [{ name: 'BAT9', charge_percent: 70, health_percent: 90 }] },
+    gpu: {
+      ...gpu,
+      measured_at: later.cpu.measured_at,
+      value: { devices: { card9: { ...gpu.value.devices.card9, usage_percent: 30 } } },
+    },
+  })
+  // Repeated snapshots of a single GPU sample must not skew the average.
+  expect(screen.getByText('15.0%')).toBeTruthy()
   fireEvent.click(screen.getByText('Power & Thermals'))
   expect(screen.queryByText(/GPU · card9/)).toBeNull()
   expect(screen.queryByRole('slider', { name: /GPU/ })).toBeNull()
-  expect(screen.getByText('Battery · BAT9').querySelector('.battery-level')).toBeTruthy()
-  expect(screen.getByText('Charge').parentElement?.lastElementChild?.textContent).toBe('70.0%')
+  const clock = screen.getByTitle('Local sensor sample time')
+  expect(clock.getAttribute('datetime')).toBe(measured_at)
+  expect(clock.textContent).toBe(new Date(measured_at).toLocaleTimeString('en-GB'))
+  expect(screen.getByText('Battery').querySelector('.battery-level')).toBeTruthy()
+  expect(screen.getByText('70%')).toBeTruthy()
+  expect(screen.getByText('Health').querySelector('.health-icon')).toBeTruthy()
   expect(screen.getByText('Health').nextElementSibling?.textContent).toBe('90.0%')
+})
+
+test('groups hwmon temperatures and updates visible groups independently of fans', () => {
+  render(<Dashboard />)
+  const temperature = (name: string, value: number | null = 42) => ({ name, unit: '°C' as const, value })
+  sockets[0]!.sendSample({
+    ...snapshot,
+    sensors: {
+      ...ok,
+      value: [
+        temperature('unknown · temp1'),
+        temperature('iwlwifi_1 · temp1', null),
+        temperature('acpitz · temp1'),
+        temperature('mt7921_phy0 · temp1'),
+        temperature('board · VRM'),
+        temperature('nvme · Composite'),
+        temperature('amdgpu · edge'),
+        temperature('coretemp · Core 10'),
+        temperature('coretemp · Core 2'),
+        temperature('coretemp · Package id 0', 40),
+        { name: 'board · fan1', unit: 'RPM', value: 0 },
+      ],
+    },
+  })
+  fireEvent.click(screen.getByText('Power & Thermals'))
+  expect(screen.getByText('40 °C')).toBeTruthy()
+  expect(screen.getByText('Core 2').compareDocumentPosition(screen.getByText('Core 10'))).toBe(4)
+  const system = within(screen.getByRole('heading', { name: 'System' }).parentElement!)
+  for (const name of ['iwlwifi_1', 'acpitz', 'mt7921_phy0', 'VRM'])
+    expect(system.getByText(name)).toBeTruthy()
+  expect(system.getByText('Unavailable')).toBeTruthy()
+  expect(system.getByTitle('acpitz · temp1').querySelector('i')?.style.width).toBe('42%')
+  expect(screen.getByTitle('nvme · Composite').querySelector('i')?.style.width).toBe('42%')
+  expect(screen.getByText('0 RPM')).toBeTruthy()
+  expect(screen.getByText('unknown').closest('section')?.querySelector('h3')?.textContent).toBe('Other')
+  fireEvent.click(screen.getByRole('button', { name: '°F' }))
+  expect(screen.getByText('104 °F')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /NVMe SSD/ }))
+  expect(screen.getByRole('heading', { name: /NVMe SSD nvme/ })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '°C' }))
+
+  sockets[0]!.sendSample({ ...next(1), sensors: { ...ok, value: [temperature('k10temp · Tctl', 0)] } })
+  expect(screen.getByText('0 °C')).toBeTruthy()
+  expect(screen.queryByText('NVMe SSD')).toBeNull()
 })
 
 test('searches each child, executable and window without offering to kill a tab host', async () => {
@@ -415,14 +503,14 @@ test('shares only live user-owned Firefox content metrics with the tab panel', (
   expect(panel.dataset.firefox).toBeUndefined()
 })
 
-test('overview keeps history collapsed and puts the read-only tab summary before traffic', () => {
+test('overview keeps history collapsed and puts the read-only tab summary below traffic', () => {
   render(<Dashboard />)
   sockets[0]!.sendSample(snapshot)
   const summary = document.getElementById('linux-insight-tabs')!
   expect(summary.dataset.compact).toBe('true')
   expect(
     screen.getByText('Network traffic').compareDocumentPosition(summary) &
-      Node.DOCUMENT_POSITION_PRECEDING,
+      Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy()
   expect(screen.getByTitle('Inspect RAM history').parentElement?.hasAttribute('open')).toBe(false)
   fireEvent.click(screen.getByText('CPU & RAM'))
@@ -526,7 +614,7 @@ test('shows the live alert badge and supports quick jump and collapse', () => {
   expect(nav.getAllByRole('button')).toHaveLength(1)
   fireEvent.keyDown(search, { key: 'Enter' })
   expect(nav.getByLabelText('GPU & Graphics').getAttribute('aria-current')).toBe('page')
-  expect(nav.getAllByRole('button')).toHaveLength(8)
+  expect(nav.getAllByRole('button')).toHaveLength(9)
   act(() => sockets[0]!.onclose?.())
   expect(nav.queryByTitle('2 recent session alerts')).toBeNull()
 })
@@ -547,4 +635,112 @@ test('keeps the Overview sidebar independent of the compact Firefox summary', ()
   expect(summary.contains(panel)).toBe(true)
   expect(sidebar.querySelector('.brand > svg')).toBeTruthy()
   expect(sidebar.querySelector('.brand p svg, .time-ring')).toBeNull()
+})
+
+test('keeps the question and a single pending diagnosis across CPU & RAM visits', async () => {
+  let finish!: (response: Response) => void
+  const answer = new Promise<Response>(resolve => { finish = resolve })
+  const chat = vi.fn<(signal: AbortSignal) => Promise<Response>>().mockReturnValue(answer)
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+    url.endsWith('/chat')
+      ? chat(init.signal!)
+      : Promise.resolve(Response.json({
+          enabled: true, model: 'test:3b', models: ['test:3b'], status: 'ready',
+        })),
+  )
+  render(<Dashboard />)
+  sockets[0]!.sendSample(snapshot)
+  const open = async (page: string) => {
+    fireEvent.click(screen.getByLabelText(page))
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  }
+  const input = () => screen.getByLabelText('Question in Romanian or English') as HTMLTextAreaElement
+  const question = 'Why is RAM usage high?'
+  await open('Diagnostics')
+  expect(screen.getByRole('navigation', { name: 'Dashboard' }).closest('[popover]')).toBeNull()
+  expect(screen.queryByText('Changes saved')).toBeNull()
+  fireEvent.change(input(), { target: { value: question } })
+  await open('CPU & RAM')
+  await open('Diagnostics')
+  expect(input().value).toBe(question)
+  fireEvent.click(screen.getByRole('button', { name: 'Ask Ollama' }))
+  await open('CPU & RAM')
+  expect(chat.mock.calls[0]![0].aborted).toBe(false)
+  await open('Diagnostics')
+  screen.getByText(/Waiting for Ollama/)
+  await open('CPU & RAM')
+  await act(async () => {
+    finish(Response.json({
+      status: 'ok', events: [],
+      answer: 'Memory pressure',
+    }))
+  })
+  await open('Diagnostics')
+  expect(input().value).toBe(question)
+  screen.getByText('Memory pressure')
+  expect(chat).toHaveBeenCalledTimes(1)
+})
+
+test('groups sibling threads and pauses only the selected hardware view', () => {
+  const cores = ['P', 'P', 'E'].map((kind, i) => ({
+    name: 'cpu' + i,
+    siblings: i < 2 ? '0,1' : '2',
+    kind,
+    usage_percent: i * 10,
+    frequency_mhz: 900,
+    policy_cpus: null,
+  }))
+  const processor = { ...ok, value: { model: 'Hybrid', cores, uptime_seconds: 90 } }
+  render(<Dashboard />)
+  sockets[0]!.sendSample({ ...snapshot, processor })
+  fireEvent.click(screen.getByText('CPU & RAM'))
+  expect(screen.getByText('P0').parentElement?.textContent).toContain('5.0%')
+  expect(screen.getByText('E0').parentElement?.textContent).toContain('20.0%')
+  fireEvent.click(screen.getByLabelText('Pause display'))
+  fireEvent.change(screen.getByLabelText('Chart range'), { target: { value: '30' } })
+  expect(screen.queryByText('60s')).toBeNull()
+  sockets[0]!.sendSample(next(40))
+  expect(screen.getByText('P0')).toBeTruthy()
+  fireEvent.click(screen.getByLabelText('Resume display'))
+  expect(screen.queryByText('P0')).toBeNull()
+  expect(screen.getByLabelText('CPU history').getAttribute('aria-valuemax')).toBe('0')
+  expect(sockets).toHaveLength(1)
+})
+
+test('storage distinguishes root space, physical capacity, adapter state and paused readings', () => {
+  const sample = structuredClone(snapshot)
+  sample.drives = { ...ok, value: { devices: {
+    nvme2n1: { model: 'Sample SSD', capacity_bytes: 1e12, read_bps: 0, write_bps: 1024, status: 'ok' },
+    disk2: { model: 'Other drive', read_bps: null, write_bps: null, status: 'warming_up' },
+  } } }
+  const adapters = sample.network.value!.interfaces
+  adapters.test0!.connected = false
+  adapters.wifi1 = { ...adapters.test0!, wireless: true, connected: true,
+    speed_bits_per_second: 117e6, model: 'sample-driver · 1234:ABCD' }
+  render(<Dashboard />)
+  sockets[0]!.sendSample(sample)
+  fireEvent.click(screen.getByLabelText('Storage & Disks'))
+  screen.getByText('Storage & Network')
+  screen.getByText('1 TB')
+  screen.getByText('256 B free')
+  screen.getByText('50.0%')
+  screen.getByText('Connected')
+  screen.getByText('1234:ABCD')
+  screen.getByText('117')
+  expect(screen.queryByLabelText('Chart range')).toBeNull()
+  fireEvent.click(screen.getByLabelText('Pause display'))
+  adapters.wifi1.speed_bits_per_second = 150e6
+  sample.cpu.measured_at = '2026-01-01T10:20:31Z'
+  sockets[0]!.sendSample(sample)
+  screen.getByText('117')
+  fireEvent.click(screen.getByLabelText('Resume display'))
+  screen.getByText('150')
+  fireEvent.change(screen.getByLabelText('Network adapter'), { target: { value: 'test0' } })
+  screen.getByText('Disconnected')
+  fireEvent.change(screen.getByLabelText('Drive'), { target: { value: 'disk2' } })
+  screen.getByRole('heading', { name: 'Other drive' })
+  expect(screen.getAllByText('Warming up')).toHaveLength(2)
+  sockets[0]!.sendSample(snapshot)
+  screen.getByText('State unknown')
+  expect(screen.queryByLabelText('Drive')).toBeNull()
 })

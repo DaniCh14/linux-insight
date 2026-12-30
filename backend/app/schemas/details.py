@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import AwareDatetime, PositiveInt
+from pydantic import AwareDatetime, Field, PositiveInt
 
 from app.collectors.sample import RateStatus
 
@@ -11,6 +11,9 @@ class Core(Response):
     name: str
     usage_percent: Rate | None
     frequency_mhz: Rate | None
+    kind: Literal["P", "E"] | None = None
+    siblings: str | None = None
+    max_mhz: Rate | None = None
     policy_cpus: str | None
 
 
@@ -36,6 +39,7 @@ class Sensor(Response):
 
 
 class Drive(Response):
+    capacity_bytes: Bytes | None = None
     model: str | None
     read_bps: Rate | None
     write_bps: Rate | None
@@ -47,6 +51,10 @@ class Drives(Response):
 
 
 class GPU(Response):
+    app_engine_percent: dict[str, dict[str, Rate]] = Field(
+        default_factory=dict, exclude=True
+    )
+    engine_percent: dict[str, Rate] = Field(default_factory=dict)
     integrated: bool
     model: str | None
     source: str
