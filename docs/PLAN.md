@@ -12,7 +12,7 @@ Work through one approved stage at a time. Use one branch per stage, starting fr
 - **Stage 5 — merged into `main` in [PR #7](https://github.com/DaniCh14/linux-insight/pull/7).** See [results and limitations](#stage-5-results).
 - **Stage 6 — merged into `main` in [PR #9](https://github.com/DaniCh14/linux-insight/pull/9).** See [results and limitations](#stage-6-results).
 - **Stage 7 — merged into `main` in PR #10.** See [results and limitations](#stage-7-results).
-- **Stage 8 — implemented locally.** See [results and limitations](#stage-8-results).
+- **Stage 8 — completed in [PR #11](https://github.com/DaniCh14/linux-insight/pull/11).** See [results and limitations](#stage-8-results).
 
 ## Next steps
 
@@ -118,6 +118,8 @@ Stage 9 covers desktop integration and requires separate approval.
 - **CPU label.** Removed the sidebar percentage. Chromium verified the label online and offline. All 29 frontend tests, lint, type checks and build passed. Backend unchanged.
 
 ### Stage 8 results
+
+Final verification for [PR #11](https://github.com/DaniCh14/linux-insight/pull/11) passed Ruff checks and formatting, 206 backend tests, ESLint, TypeScript, 51 frontend tests, the production build, extension syntax checks, four Node test files and nine Python session tests. The sandboxed backend run stalled at the first API test. The complete retry passed outside that sandbox. No live provider calls ran during final verification. The entries below record development in chronological order. Later entries supersede earlier behavior and test counts.
 
 - Collapsed desktop sidebar icons preview their labels on hover and keyboard focus. Chromium and Firefox verified both themes, scrolling, narrow layouts, live data and simulated disconnection. Frontend lint, TypeScript, 41 tests and production build passed. Backend checks were skipped for this UI-only change.
 - Added [optional diagnosis](../backend/README.md#optional-diagnostics) and the [Diagnostics view](../frontend/README.md#explore-the-dashboard). Monitoring stays independent of Ollama. The backend filters questions locally, exposes eleven read-only tools and shows actual execution events even when the answer is incomplete.
