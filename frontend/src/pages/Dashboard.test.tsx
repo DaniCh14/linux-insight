@@ -85,16 +85,40 @@ test('loads a snapshot, preserving zeros, reserved disk space and UTC times', ()
   expect(screen.getByText(/Live ·/)).toBeTruthy()
   for (const text of [
     '0.0',
-    '1 KiB of 4 KiB used',
+    '1 of 4 KiB',
     'No capacity configured',
-    '512 B of 1 KiB used',
+    '512 B of 1 KiB',
     'test0',
     '1 KiB/s',
     '0 B/s',
   ]) {
-    expect(screen.getByText(text)).toBeTruthy()
+    expect(screen.getAllByText(text).length).toBeGreaterThan(0)
   }
   expect(screen.getAllByText('10:20:30 UTC')).toHaveLength(6)
+})
+
+test('overview uses live sensors, battery, drive, connected adapter and grouped process readings', () => {
+  render(<Dashboard />)
+  const data = structuredClone(snapshot)
+  const adapters = data.network.value!.interfaces
+  adapters.wlan5 = { ...adapters.test0!, connected: true, wireless: true, speed_bits_per_second: 240000000 }
+  const row = { application: 'Editor', name: 'worker', executable: 'edit', owned: true, start: 5,
+    cpu_percent: 3, rss_bytes: 2 ** 20 }
+  sockets[0]!.sendSample({
+    ...data,
+    batteries: { ...ok, value: [{ name: 'BAT7', charge_percent: 59, health_percent: 93.2 }] },
+    sensors: { ...ok, value: [{ name: 'coretemp · Package id 0', unit: '°C', value: 53 }] },
+    drives: { ...ok, value: { devices: { sda: { model: null, status: 'ok', read_bps: 2048, write_bps: 0 } } } },
+    processes: { ...ok, value: { rows: [{ ...row, pid: 7 }, { ...row, pid: 8 }] } },
+  })
+  expect(within(screen.getByTitle('Inspect all network interfaces')).getByText('240 Mb/s')).toBeTruthy()
+  for (const text of ['53 °C', 'BAT7', '59%', 'Wi-Fi', 'Editor', '6.0%', '2 MiB'])
+    expect(screen.getByText(text)).toBeTruthy()
+  expect(screen.getByText(/Health 93.2%/).querySelector('.health-icon')).toBeTruthy()
+  expect(screen.getByTitle('sda').textContent).toContain('Read 2 KiB/s')
+  sockets[0]!.sendSample(next(1))
+  expect(screen.queryByText('Editor')).toBeNull()
+  expect(screen.queryByText('53 °C')).toBeNull()
 })
 
 test('isolates failed sources and explains missing rates', () => {
@@ -107,7 +131,7 @@ test('isolates failed sources and explains missing rates', () => {
   expect(screen.getByText('Access denied')).toBeTruthy()
   expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(0)
   expect(screen.getByText('Counter reset')).toBeTruthy()
-  expect(screen.getByText('test0')).toBeTruthy()
+  expect(screen.getAllByText('test0').length).toBeGreaterThan(0)
 })
 
 function advance(ms: number) {
@@ -134,7 +158,7 @@ test('retries automatically with backoff and displays gaps after invalid data', 
   sockets[2]!.sendSample(snapshot)
   sockets[2]!.sendSample({})
   expect(screen.getByText(/Showing stale data/)).toBeTruthy()
-  expect(screen.getByText('test0')).toBeTruthy()
+  expect(screen.getAllByText('test0').length).toBeGreaterThan(0)
   advance(1000)
   sockets[3]!.sendSample(next(1))
   expect(screen.getByText(/Live ·/)).toBeTruthy()
@@ -479,14 +503,14 @@ test('shares only live user-owned Firefox content metrics with the tab panel', (
   expect(panel.dataset.firefox).toBeUndefined()
 })
 
-test('overview keeps history collapsed and puts the read-only tab summary before traffic', () => {
+test('overview keeps history collapsed and puts the read-only tab summary below traffic', () => {
   render(<Dashboard />)
   sockets[0]!.sendSample(snapshot)
   const summary = document.getElementById('linux-insight-tabs')!
   expect(summary.dataset.compact).toBe('true')
   expect(
     screen.getByText('Network traffic').compareDocumentPosition(summary) &
-      Node.DOCUMENT_POSITION_PRECEDING,
+      Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy()
   expect(screen.getByTitle('Inspect RAM history').parentElement?.hasAttribute('open')).toBe(false)
   fireEvent.click(screen.getByText('CPU & RAM'))

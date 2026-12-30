@@ -1,0 +1,214 @@
+main.overview-page {
+  width: 100%;
+  container-type: inline-size;
+  padding: 0 clamp(14px, 2.4vw, 48px) 2em;
+  --overview-line: color-mix(in srgb, var(--line) 78%, var(--muted));
+}
+.overview-page > header,
+.overview-grid,
+.overview-network,
+.overview-lists {
+  font-size: clamp(14px, 1.32cqw, 23px);
+  line-height: 1.35;
+}
+.overview-page > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6em;
+  padding: 0.65em 0;
+  border-color: var(--overview-line);
+  margin-bottom: 1.15em;
+}
+.overview-page h1 {
+  font-size: 1.9em;
+}
+.overview-page header p {
+  margin: 0;
+  font-size: inherit;
+  white-space: pre-wrap;
+}
+.overview-grid,
+.overview-lists {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.95em 1em;
+}
+.overview-grid > div > .resource,
+.overview-network,
+.overview-lists > section,
+.overview-lists #linux-insight-tabs[data-connected='true'] {
+  margin: 0;
+  padding: 0.7em 1.5em;
+  background: color-mix(in srgb, var(--panel) 70%, var(--bg));
+  border: 1px solid var(--overview-line);
+  border-radius: 0.6em;
+}
+.overview-grid > div > .resource {
+  height: 100%;
+}
+.overview-grid > div > .resource > details > summary,
+.overview-grid > div > .overview-battery {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.65em;
+}
+.overview-grid > div > .resource > details > summary {
+  padding: 0;
+}
+.overview-page .overview-grid h2,
+.overview-lists h2,
+.overview-network b {
+  font-size: 1.26em;
+  font-weight: 620;
+  gap: 0.9em;
+}
+.overview-page h2 svg,
+.overview-network svg {
+  color: inherit;
+  width: 1.26em;
+  height: 1.26em;
+  flex-shrink: 0;
+}
+.overview-grid .reading {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: 1.32em;
+  font-weight: 600;
+}
+.overview-grid .meter {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55em 0.7em;
+  font-size: 1em;
+}
+.overview-grid .track {
+  flex-basis: 100%;
+  margin: 0;
+  height: 0.58em;
+}
+.overview-grid .track span {
+  border-radius: inherit;
+}
+.overview-grid .resource .resource {
+  margin-top: 1em;
+}
+.overview-grid .resource .resource summary {
+  display: flex;
+  flex-wrap: wrap;
+}
+.overview-grid .resource .resource .meter {
+  flex: 1;
+}
+.overview-network {
+  margin: 1.2em 0 1.3em;
+  padding-block: 0.62em;
+}
+.overview-network summary,
+.overview-network summary > * {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  flex-wrap: wrap;
+}
+.overview-network summary {
+  justify-content: space-between;
+  list-style: none;
+  padding-right: 4em;
+}
+.overview-network b {
+  font-size: 1.12em;
+}
+.overview-network summary span {
+  color: var(--muted);
+}
+.overview-network strong {
+  color: var(--ink);
+  font-weight: 450;
+}
+.overview-network span svg {
+  color: var(--mint);
+}
+.overview-network span:last-child svg {
+  color: #ffba52;
+}
+.overview-network .traffic {
+  margin-top: 1em;
+  overflow: auto;
+}
+.overview-lists > section,
+.overview-lists #linux-insight-tabs[data-connected='true'] {
+  padding: 0.7em 1.25em 1em;
+  min-width: 0;
+}
+.overview-lists #linux-insight-tabs:not([data-connected='true']),
+.overview-lists #linux-insight-tabs[data-connected='true'] + section {
+  display: none;
+}
+.overview-lists h2 {
+  padding-bottom: 0.5em;
+  border-bottom: 1px solid var(--overview-line);
+}
+.overview-lists table {
+  font-size: inherit;
+  border-collapse: collapse;
+}
+.overview-lists thead {
+  background: transparent;
+  font-size: 0.95em;
+}
+.overview-lists th,
+.overview-lists td {
+  border-color: var(--overview-line);
+  padding-block: 0.57em;
+}
+.overview-lists th:first-child {
+  width: 45%;
+}
+.overview-lists p {
+  padding-block: 1em;
+  font-size: 1em;
+}
+.overview-lists .app-icon {
+  width: 1.55em;
+  height: 1.55em;
+}
+.overview-lists .app-icon svg {
+  width: 1.2em;
+  height: 1.2em;
+}
+@container (max-width: 1000px) {
+  .overview-network summary {
+    padding-right: 0;
+  }
+  .overview-grid > div > .resource {
+    padding-inline: 1em;
+  }
+}
+@container (max-width: 750px) {
+  .overview-grid,
+  .overview-lists {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .overview-network summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 470px) {
+  .overview-network summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .overview-network summary strong {
+    margin-left: auto;
+  }
+  .overview-lists > section,
+  .overview-lists #linux-insight-tabs[data-connected='true'] {
+    padding-inline: 0.65em;
+  }
+}

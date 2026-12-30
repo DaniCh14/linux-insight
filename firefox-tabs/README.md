@@ -8,7 +8,7 @@ To update an already loaded temporary copy, open `about:debugging#/runtime/this-
 
 ## Browse by window
 
-The **Firefox Tabs** filter under **Processes** groups web tabs as **Window 1**, **Window 2** and so on. Only windows with eligible web tabs are numbered. Sorting and searching preserve these labels. Closing a window or its last eligible tab renumbers the remaining groups. Firefox IDs stay internal. Select a window header or press Enter or Space to collapse or expand its rows. The count excludes private tabs, internal pages and the dashboard. Sorting applies within each window. Search opens matching groups and shows matching and total counts. Clearing search restores the previous collapsed groups until dashboard reload. **Overview** retains a compact read-only list.
+The **Firefox Tabs** filter under **Processes** groups web tabs as **Window 1**, **Window 2** and so on. Only windows with eligible web tabs are numbered. Sorting and searching preserve these labels. Closing a window or its last eligible tab renumbers the remaining groups. Firefox IDs stay internal. Select a window header or press Enter or Space to collapse or expand its rows. The count excludes private tabs, internal pages and the dashboard. Sorting applies within each window. Search opens matching groups and shows matching and total counts. Clearing search restores the previous collapsed groups until dashboard reload. **Overview** shows five read-only rows with separate CPU and memory columns. Select the heading to collapse the list or **View all** to expand it. Hover over a measurement to check its source. Reload the extension and the dashboard after an update.
 
 ## Desktop launcher
 
@@ -55,7 +55,7 @@ The extension checks for a live user-owned Firefox content process, but cannot i
 
 ## Permissions and limits
 
-Version 1.9 uses Firefox's [tabs permission](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs) for web tab URLs, titles and icons. Only loopback has host permission. The content script renders only on the two local dashboard origins. The extension searches tab titles and hostnames locally and sends no tab inventory to the backend. The dashboard can see whether there is a matching tab. A desktop search still sends the typed query to the local API. The extension checks the selected tab's ID, window, title and URL again immediately before requesting removal. Browser navigation and removal are separate operations. The optional bridge reads Firefox’s own table locally. Title matching uses a new random nonce per request. A trusted local viewer could test guesses against the returned hashes.
+Version 1.10 uses Firefox's [tabs permission](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs) for web tab URLs, titles and icons. Only loopback has host permission. The content script renders only on the two local dashboard origins. The extension searches tab titles and hostnames locally and sends no tab inventory to the backend. The dashboard can see whether there is a matching tab. A desktop search still sends the typed query to the local API. The extension checks the selected tab's ID, window, title and URL again immediately before requesting removal. Browser navigation and removal are separate operations. The optional bridge reads Firefox’s own table locally. Title matching uses a new random nonce per request. A trusted local viewer could test guesses against the returned hashes.
 
 Run these checks from the repository root with Node 24.
 

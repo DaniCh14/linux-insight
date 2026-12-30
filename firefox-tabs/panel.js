@@ -50,6 +50,28 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
   const table = element('table')
   table.setAttribute('aria-label', 'Firefox tabs')
   const head = table.createTHead().insertRow()
+  const compactHead = table.tHead.insertRow()
+  for (const label of ['Tab', 'CPU', 'Memory']) compactHead.append(element('th', label))
+  const toggle = element('button')
+  const more = element('button')
+  let expanded = false
+  let showTabs = true
+  function updateCompact() {
+    toggle.setAttribute('aria-expanded', String(showTabs))
+    scroll.hidden = !showTabs || !rows.size
+    more.hidden = !showTabs || rows.size <= 5
+    more.textContent = expanded ? 'Show fewer tabs' : 'View all ' + rows.size + ' tabs'
+    let index = 0
+    for (const row of rows.values()) row.hidden = !expanded && index++ >= 5
+  }
+  toggle.onclick = () => {
+    showTabs = !showTabs
+    updateCompact()
+  }
+  more.onclick = () => {
+    expanded = !expanded
+    updateCompact()
+  }
   const rows = new Map()
   const collapsed = new Set()
   const searchCollapsed = new Set()
@@ -125,13 +147,23 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
       'style',
       `
     :host {display:block;padding:0 0 14px}
-    :host > strong {display:block;font-size:17px;font-weight:620;letter-spacing:-.018em;padding-bottom:10px}
+    :host > strong:not([hidden]) {display:block;font-size:17px;font-weight:620;letter-spacing:-.018em;padding-bottom:10px}
     details {margin-bottom:14px}
     summary {font-size:14px;cursor:pointer;color:var(--muted)}
-    :host(.compact) div {max-height:300px}
+    :host(.compact) {padding:0}
+    :host(.compact) div {max-height:55vh}
     :host(.compact) table {min-width:0}
-    :host(.compact) th {font-weight:400;color:var(--muted);width:40%}
-    :host(.compact) td {font-size:14px}
+    :host(.compact) thead {background:var(--panel);font-size:.95em}
+    :host(.compact) th,:host(.compact) td {font-weight:400;padding:.47em .2em;border-color:var(--overview-line,var(--line))}
+    :host(.compact) th:first-child {width:45%;padding-left:0}
+    :host(.compact) tr > :last-child {padding-right:0}
+    :host(.compact) > button {font-size:1em;padding:.6em 0;outline-offset:-3px}
+    :host(.compact) > button:first-of-type {width:100%;text-align:left;font-weight:620;font-size:1.28em;padding:0 0 .5em}
+    :host(.compact) > button:first-of-type::after {content:'';float:right;border:solid currentColor;
+      border-width:0 2px 2px 0;width:.44em;height:.44em;margin:.2em;transform:rotate(-45deg)}
+    :host(.compact) > button[aria-expanded=true]::after {transform:rotate(45deg)}
+    :host(.compact) > button:last-of-type {border-top:1px solid var(--overview-line,var(--line));width:100%;text-align:left}
+    :host(.compact) > button:hover {color:var(--mint)}
     th:first-child {padding-left:0}
     td:last-child,th:last-child {padding-right:0}
     p {font-size:14px;color:var(--muted);margin:6px 0}
@@ -166,10 +198,12 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
   `,
     ),
     heading,
+    toggle,
     options,
     notice,
     status,
     scroll,
+    more,
   )
 
   async function closeTab(tab, windowNumber) {
@@ -325,7 +359,9 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
         rendered = key
         panel.classList.toggle('compact', compact)
         heading.textContent = 'Firefox tabs (' + tabs.length + ')'
-        table.tHead.hidden = status.hidden = compact
+        toggle.textContent = heading.textContent
+        head.hidden = heading.hidden = status.hidden = compact
+        compactHead.hidden = toggle.hidden = more.hidden = !compact
         options.hidden = compact || !tabs.length
         scroll.hidden = !tabs.length
         for (const th of head.querySelectorAll('[data-key]')) {
@@ -350,6 +386,7 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
             if (compact) {
               detail.title = tab.title
               row.append(detail)
+              row.insertCell()
               row.insertCell()
               continue
             }
@@ -393,6 +430,7 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
             action(row, 'Close tab', () => closeTab(tab, group.windowNumber))
           }
         }
+        if (compact) updateCompact()
         if (focusedWindow) {
           table
             .querySelector('[data-window="' + focusedWindow + '"]')
@@ -403,22 +441,11 @@ if (['http://127.0.0.1:4173', 'http://127.0.0.1:5173'].includes(location.origin)
         const row = rows.get(tab.id)
         const process = reading(tab)
         if (compact) {
-          const label = linked.has(tab.id)
-            ? 'Process · '
-            : estimates.get(tab.id)?.count > 1
-              ? 'Range · '
-              : ''
-          row.cells[1].textContent = tab.discarded
-            ? 'Unloaded'
-            : !process
-              ? 'Unavailable'
-              : label +
-                [
-                  process.cpuLabel && process.cpuLabel !== '—'
-                    ? process.cpuLabel + ' CPU'
-                    : 'CPU unavailable',
-                  process.ramLabel ?? '—',
-                ].join(', ')
+          const source = linked.has(tab.id) ? 'Process total'
+            : estimates.get(tab.id)?.count > 1 ? 'Estimated range' : 'Estimate'
+          row.cells[1].textContent = tab.discarded ? '—' : process?.cpuLabel ?? '—'
+          row.cells[2].textContent = tab.discarded ? 'Unloaded' : process?.ramLabel ?? 'Unavailable'
+          row.cells[1].title = row.cells[2].title = process ? source : ''
           return
         }
         row.cells[2].textContent = process?.cpuLabel ?? '—'

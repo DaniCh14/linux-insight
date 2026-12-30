@@ -22,10 +22,10 @@ export function Drives({ sample }: { sample: Metrics['drives'] }) {
 export function systemSummary(processor: Metrics['processor']) {
   const info = processor.value
   if (!info) return failure(processor.error)
-  const model = info.model?.match(/\bi[3579]-[\w]+/i)?.[0] ?? info.model ?? 'Processor'
+  const model = info.model?.replace(/\(R\)|\(TM\)/gi, '').replace(/^\d+th Gen /, '') ?? info.model ?? 'Processor'
   return info.uptime_seconds == null
     ? model
-    : model + ', running for ' + formatUptime(info.uptime_seconds)
+    : model + '    •    Uptime ' + formatUptime(info.uptime_seconds)
 }
 
 const localTime = new Intl.DateTimeFormat('en-GB', {

@@ -1,12 +1,13 @@
 import { HardwareMonitor } from '../components/HardwareMonitor'
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useState } from 'react'
 import { SlidersHorizontal, GripVertical, ArrowUp, ArrowDown } from 'lucide-react'
 import { Diagnostics } from '../components/Diagnostics'
 import { AISettings } from '../components/AISettings'
-import { ResourceCard, resources, Traffic, type Resource } from '../components/Metrics'
-import { Processes, FirefoxTabs } from '../components/Processes'
+import { resources, type Resource } from '../components/Metrics'
+import { Overview } from '../components/Overview'
+import { Processes } from '../components/Processes'
 import { Thermals } from '../components/Thermals'
-import { BootTime, Drives, systemSummary } from '../components/Hardware'
+import { BootTime, systemSummary } from '../components/Hardware'
 import { Services } from '../components/Services'
 import { History } from '../components/History'
 import { Sidebar, type Page } from '../components/Sidebar'
@@ -51,7 +52,7 @@ export function Dashboard() {
   const [colors, setColors] = useState<Record<Resource, Color>>({
     CPU: 'Mint',
     RAM: 'Blue',
-    Swap: 'Violet',
+    Battery: 'Mint',
     'Root disk /': 'Amber',
   })
   const { data, history, state, refresh } = useMetrics(interval)
@@ -87,7 +88,7 @@ export function Dashboard() {
           go(name)
         }}
       />
-      <main className={page === 'Diagnostics' ? 'diagnostics-page' : (monitor || thermal) && data ? 'monitor-page' : undefined}>
+      <main className={page === 'Overview' ? 'overview-page' : page === 'Diagnostics' ? 'diagnostics-page' : (monitor || thermal) && data ? 'monitor-page' : undefined}>
         {monitor && data && (
           <HardwareMonitor
             key={page}
@@ -109,12 +110,7 @@ export function Dashboard() {
           {data && page === 'Overview' && (
             <p>
               {systemSummary(data.processor)}
-              {data.processor.value?.booted_at && (
-                <>
-                  {' '}
-                  · <BootTime processor={data.processor} />
-                </>
-              )}
+              <span className="sr-only"><BootTime processor={data.processor} /></span>
             </p>
           )}
           {state !== 'fresh' && (
@@ -191,21 +187,8 @@ export function Dashboard() {
           </div>
         )}
         {data && page === 'Overview' && (
-          <>
-            <div className="resources">
-              {order.map((resource) => (
-                <div
-                  key={resource}
-                  style={{ '--accent': palette[colors[resource]][light ? 1 : 0] } as CSSProperties}
-                >
-                  <ResourceCard resource={resource} data={data} history={history} />
-                </div>
-              ))}
-            </div>
-            <FirefoxTabs sample={data.processes} live={state === 'fresh'} compact />
-            <Traffic sample={data.network} />
-            <Drives sample={data.drives} />
-          </>
+          <Overview data={data} history={history} order={order} live={state === 'fresh'}
+            color={(resource) => palette[colors[resource]][light ? 1 : 0]} />
         )}
         {page === 'History & Alerts' && <History />}
         {page === 'Services' && <Services online={state === 'fresh'} />}

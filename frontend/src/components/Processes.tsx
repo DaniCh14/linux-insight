@@ -59,7 +59,7 @@ function processLabel(row: ProcessRow) {
   return [...new Set([appName(row), row.name, row.executable].filter(Boolean))].join(' · ')
 }
 
-export function Leaders({ rows }: { rows: ProcessRow[] }) {
+export function groupApps(rows: ProcessRow[]) {
   const apps = new Map<
     string,
     {
@@ -81,10 +81,15 @@ export function Leaders({ rows }: { rows: ProcessRow[] }) {
     app.rss_bytes += row.rss_bytes
     apps.set(name, app)
   }
+  return [...apps.values()]
+}
+
+export function Leaders({ rows }: { rows: ProcessRow[] }) {
+  const apps = groupApps(rows)
   return (
     <div className="leaders">
       {(['cpu_percent', 'rss_bytes'] as const).map((key) => {
-        const top = [...apps.values()]
+        const top = apps
           .filter((app) => app[key] !== null)
           .sort((a, b) => b[key]! - a[key]!)
           .slice(0, 5)

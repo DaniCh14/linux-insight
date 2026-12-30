@@ -1,6 +1,7 @@
 import { Chart } from './Chart'
 import type { History } from '../hooks/useMetrics'
-import { ArrowDown, ArrowUp } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { ArrowDown, ArrowUp, Cpu, MemoryStick, HardDrive } from 'lucide-react'
 import type { Metrics, RateStatus } from '../types/metrics'
 
 const labels: Record<RateStatus, string> = {
@@ -18,6 +19,13 @@ export function cpuCounts(info: Metrics['processor']['value']) {
     physical && physical + (physical === 1 ? ' physical core' : ' physical cores'),
     logical + (logical === 1 ? ' logical CPU' : ' logical CPUs'),
   ].filter(Boolean).join(' · ')
+}
+
+export function capacityLabel(used: number, total: number) {
+  const unit = bytes(total)
+  const amount = used === 0 ? '0' : bytes(used)
+  const suffix = ' ' + unit.split(' ')[1]
+  return (amount.endsWith(suffix) ? amount.slice(0, -suffix.length) : amount) + ' of ' + unit
 }
 
 export function bytes(value: number) {
@@ -48,20 +56,26 @@ type CardProps = {
   name: string
   at: string
   detail: string
+  extra?: ReactNode
+  children?: ReactNode
 }
 
-function Card({ name, at, detail, trend, times }: CardProps) {
+function Card({ name, at, detail, trend, times, extra, children }: CardProps) {
   const percent = trend.at(-1)
   return (
     <section className="resource">
       <details>
         <summary title={'Inspect ' + name + ' history'}>
-          <h2>{name === 'Root disk /' ? 'Root disk' : name}</h2>
+          <h2>
+            {extra && (name === 'CPU' ? <Cpu aria-hidden /> : name === 'RAM' ? <MemoryStick aria-hidden /> : <HardDrive aria-hidden />)}
+            {name === 'Root disk /' ? 'Storage' : name}
+          </h2>
           <span className="meter">
             <span className="track">
               <span style={{ width: (percent ?? 0) + '%' }} />
             </span>
             <span>{detail}</span>
+            {extra}
           </span>
           <span className="reading">
             {percent == null ? (
@@ -79,6 +93,7 @@ function Card({ name, at, detail, trend, times }: CardProps) {
           <span>Last 60 samples · Hover or use ← → to inspect</span>
           <Timestamp at={at} />
         </div>
+        {children}
       </details>
       <div
         className="sr-only"
@@ -96,7 +111,7 @@ function Card({ name, at, detail, trend, times }: CardProps) {
 function Capacity({
   sample,
   ...props
-}: Pick<CardProps, 'name' | 'trend' | 'times'> & {
+}: Pick<CardProps, 'name' | 'trend' | 'times' | 'extra' | 'children'> & {
   sample: Metrics['disk'] | Metrics['memory']['ram']
 }) {
   const { value, measured_at, error } = sample
@@ -114,7 +129,7 @@ function Capacity({
     <Card
       {...props}
       at={measured_at}
-      detail={bytes(used) + ' of ' + bytes(value.total_bytes) + ' used'}
+      detail={props.extra ? capacityLabel(used, value.total_bytes) : bytes(used) + ' of ' + bytes(value.total_bytes) + ' used'}
     />
   )
 }
@@ -129,16 +144,19 @@ function usage(value: StorageValue | undefined) {
   return value?.total_bytes ? (100 * usedBytes(value)) / value.total_bytes : null
 }
 
-export const resources = ['CPU', 'RAM', 'Swap', 'Root disk /'] as const
+export const resources = ['CPU', 'RAM', 'Root disk /', 'Battery'] as const
 export type Resource = (typeof resources)[number]
 export function ResourceCard({
   data,
   history,
   resource,
+  ...content
 }: {
   data: Metrics
   history: History
-  resource: Resource
+  extra?: ReactNode
+  children?: ReactNode
+  resource: Exclude<Resource, 'Battery'> | 'Swap'
 }) {
   const { cpu, memory, disk } = data
   const times = history.map((m) => m?.cpu.measured_at ?? '')
@@ -146,6 +164,7 @@ export function ResourceCard({
     case 'CPU':
       return (
         <Card
+          {...content}
           times={times}
           name="CPU"
           at={cpu.measured_at}
@@ -162,6 +181,7 @@ export function ResourceCard({
     case 'RAM':
       return (
         <Capacity
+          {...content}
           times={times}
           name="RAM"
           sample={memory.ram}
@@ -171,6 +191,7 @@ export function ResourceCard({
     case 'Swap':
       return (
         <Capacity
+          {...content}
           times={times}
           name="Swap"
           sample={memory.swap}
@@ -180,6 +201,7 @@ export function ResourceCard({
     case 'Root disk /':
       return (
         <Capacity
+          {...content}
           times={times}
           name="Root disk /"
           sample={disk}

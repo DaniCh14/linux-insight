@@ -284,8 +284,7 @@ form {
 }
 main > .traffic,
 main > .card,
-.leaders,
-#linux-insight-tabs[data-compact][data-found='true'] {
+.leaders {
   margin-top: 16px;
 }
 
