@@ -6,14 +6,84 @@
 
 Track resource usage, find busy processes and investigate alerts in your browser.
 
-![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+**Languages**<br>
+![Python 3.12](https://img.shields.io/badge/Python_3.12-3776AB?logo=python&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)
 ![Bash](https://img.shields.io/badge/Bash-293137?logo=gnubash&logoColor=white)
+![SQL](https://img.shields.io/badge/SQL-336791?logo=sqlite&logoColor=white)
+![HTML5](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=white)
+![CSS](https://img.shields.io/badge/CSS-663399?logo=css&logoColor=white)
 
-[Features](#features) · [Quick start](#quick-start) · [Tech stack](#tech-stack) · [Privacy](#privacy-and-optional-diagnostics) · [Documentation](#documentation)
+**Frontend**<br>
+![React 19](https://img.shields.io/badge/React_19-087EA4?logo=react&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-087F8C?logo=tailwindcss&logoColor=white)
+![Zod](https://img.shields.io/badge/Zod-3E67B1?logo=zod&logoColor=white)
+![Lucide](https://img.shields.io/badge/Lucide-C44239?logo=lucide&logoColor=white)
+![Simple Icons](https://img.shields.io/badge/Simple_Icons-111111?logo=simpleicons&logoColor=white)
+![react-markdown](https://img.shields.io/badge/react--markdown-333333?logo=markdown&logoColor=white)
+
+**Backend & storage**<br>
+![FastAPI](https://img.shields.io/badge/FastAPI-008F82?logo=fastapi&logoColor=white)
+![Pydantic](https://img.shields.io/badge/Pydantic-C82F70?logo=pydantic&logoColor=white)
+![Uvicorn](https://img.shields.io/badge/Uvicorn-405C77)
+![psutil](https://img.shields.io/badge/psutil-3776AB)
+![HTTPX2](https://img.shields.io/badge/HTTPX2-385772)
+![websockets](https://img.shields.io/badge/websockets-714BB9)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite&logoColor=white)
+
+**Platform & integrations**<br>
+![Linux](https://img.shields.io/badge/Linux-252A30?logo=linux&logoColor=white)
+![systemd](https://img.shields.io/badge/systemd-39434D?logo=systemd&logoColor=white)
+![GNOME](https://img.shields.io/badge/GNOME-4A86CF?logo=gnome&logoColor=white)
+![X11](https://img.shields.io/badge/X11-BE4C24?logo=x.org&logoColor=white)
+![Firefox WebExtensions](https://img.shields.io/badge/Firefox_WebExtensions-E45519?logo=firefoxbrowser&logoColor=white)
+![Ollama](https://img.shields.io/badge/Ollama-252525?logo=ollama&logoColor=white)
+![Google Gemini](https://img.shields.io/badge/Google_Gemini-5269DC?logo=googlegemini&logoColor=white)
+
+**Development & testing**<br>
+![Node.js 24](https://img.shields.io/badge/Node.js_24-377932?logo=nodedotjs&logoColor=white)
+![npm](https://img.shields.io/badge/npm-CB3837?logo=npm&logoColor=white)
+![uv](https://img.shields.io/badge/uv-8218AE?logo=uv&logoColor=white)
+![Git](https://img.shields.io/badge/Git-F05032?logo=git&logoColor=white)
+![GitHub CLI](https://img.shields.io/badge/GitHub_CLI-24292F?logo=github&logoColor=white)
+![Ruff](https://img.shields.io/badge/Ruff-563D86?logo=ruff&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-3076A5?logo=pytest&logoColor=white)
+![ESLint](https://img.shields.io/badge/ESLint-4B32C3?logo=eslint&logoColor=white)
+![Vitest](https://img.shields.io/badge/Vitest-4F741B?logo=vitest&logoColor=white)
+![Testing Library](https://img.shields.io/badge/Testing_Library-AE3232?logo=testinglibrary&logoColor=white)
+![jsdom](https://img.shields.io/badge/jsdom-454F58)
+
+[Interactive demo](#interactive-demo) · [Screenshots](#screenshots) · [Features](#features) · [Quick start](#quick-start) · [Tech stack](#tech-stack) · [Privacy](#privacy-and-optional-diagnostics) · [Documentation](#documentation)
 
 </div>
+
+![Linux Insight overview with simulated resource usage, network rates and top processes](docs/screenshots/overview.png)
+
+## Interactive demo
+
+Explore the dashboard with simulated data that changes every second. Try **CPU & RAM**, pause a chart, search for a process or switch to the light theme. The demo runs entirely in your browser. It cannot inspect your computer, stop processes, change services or contact AI providers.
+
+Build a standalone HTML file from the repository root with Node.js 24 and npm.
+
+```bash
+cd frontend
+npm ci
+npm run demo
+```
+
+Open `frontend/demo/dist/index.html` in your browser. You can share this single file or open it offline without installing Linux Insight.
+
+## Screenshots
+
+All views below use the same simulated system. Select an image to see it at full size.
+
+| CPU & RAM | GPU & Graphics |
+| :---: | :---: |
+| [![CPU activity and memory usage](docs/screenshots/cpu.png)](docs/screenshots/cpu.png) | [![GPU utilization and engines](docs/screenshots/gpu.png)](docs/screenshots/gpu.png) |
+| **Power & Thermals** | **History & Alerts** |
+| [![Battery and temperatures](docs/screenshots/thermals.png)](docs/screenshots/thermals.png) | [![Resource history charts](docs/screenshots/history.png)](docs/screenshots/history.png) |
 
 ## Features
 
