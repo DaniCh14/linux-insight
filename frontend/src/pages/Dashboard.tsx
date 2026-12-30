@@ -5,7 +5,8 @@ import { Diagnostics } from '../components/Diagnostics'
 import { AISettings } from '../components/AISettings'
 import { ResourceCard, resources, Traffic, type Resource } from '../components/Metrics'
 import { Processes, FirefoxTabs } from '../components/Processes'
-import { BootTime, Hardware, Drives, systemSummary } from '../components/Hardware'
+import { Thermals } from '../components/Thermals'
+import { BootTime, Drives, systemSummary } from '../components/Hardware'
 import { Services } from '../components/Services'
 import { History } from '../components/History'
 import { Sidebar, type Page } from '../components/Sidebar'
@@ -54,6 +55,7 @@ export function Dashboard() {
     'Root disk /': 'Amber',
   })
   const { data, history, state, refresh } = useMetrics(interval)
+  const thermal = page === 'Power & Thermals' && data
   const monitor = page === 'CPU & RAM' || page === 'GPU & Graphics' || page === 'Storage & Disks'
   const status = {
     loading: data ? 'Refreshing measurements…' : 'Loading measurements…',
@@ -85,7 +87,7 @@ export function Dashboard() {
           go(name)
         }}
       />
-      <main className={page === 'Diagnostics' ? 'diagnostics-page' : monitor && data ? 'monitor-page' : undefined}>
+      <main className={page === 'Diagnostics' ? 'diagnostics-page' : (monitor || thermal) && data ? 'monitor-page' : undefined}>
         {monitor && data && (
           <HardwareMonitor
             key={page}
@@ -96,7 +98,7 @@ export function Dashboard() {
             retry={state === 'offline' ? refresh : undefined}
           />
         )}
-        {page !== 'Diagnostics' && !(monitor && data) && <header>
+        {page !== 'Diagnostics' && !thermal && !(monitor && data) && <header>
           <h1>
             {titles[page] ?? page}
           </h1>
@@ -208,7 +210,13 @@ export function Dashboard() {
         {page === 'History & Alerts' && <History />}
         {page === 'Services' && <Services online={state === 'fresh'} />}
         <Diagnostics active={page === 'Diagnostics'} online={state === 'fresh'} retry={state === 'offline' ? refresh : undefined} />
-        {data && page === 'Power & Thermals' && <Hardware data={data} />}
+        {thermal && (
+          <Thermals
+            data={thermal}
+            status={state === 'fresh' ? undefined : status[state]}
+            retry={state === 'offline' ? refresh : undefined}
+          />
+        )}
         {data && page === 'Processes' && (
           <Processes
             key={initialSearch}

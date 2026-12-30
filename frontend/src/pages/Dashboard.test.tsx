@@ -321,8 +321,9 @@ test('separates integrated memory from dedicated VRAM, health and charge', () =>
   fireEvent.click(screen.getByText('Power & Thermals'))
   expect(screen.queryByText(/GPU · card9/)).toBeNull()
   expect(screen.queryByRole('slider', { name: /GPU/ })).toBeNull()
-  expect(screen.getByText('Battery · BAT9').querySelector('.battery-level')).toBeTruthy()
-  expect(screen.getByText('Charge').parentElement?.lastElementChild?.textContent).toBe('70.0%')
+  expect(screen.getByText('Battery').querySelector('.battery-level')).toBeTruthy()
+  expect(screen.getByText('70%')).toBeTruthy()
+  expect(screen.getByText('Health').querySelector('.health-icon')).toBeTruthy()
   expect(screen.getByText('Health').nextElementSibling?.textContent).toBe('90.0%')
 })
 
@@ -341,24 +342,31 @@ test('groups hwmon temperatures and updates visible groups independently of fans
         temperature('board · VRM'),
         temperature('nvme · Composite'),
         temperature('amdgpu · edge'),
-        temperature('coretemp · Core 0'),
+        temperature('coretemp · Core 10'),
+        temperature('coretemp · Core 2'),
+        temperature('coretemp · Package id 0', 40),
         { name: 'board · fan1', unit: 'RPM', value: 0 },
       ],
     },
   })
   fireEvent.click(screen.getByText('Power & Thermals'))
-  const groups = screen.getAllByRole('heading', { level: 3 })
-  expect(groups.map((h) => h.textContent)).toEqual(['CPU', 'GPU', 'Storage', 'System', 'Other'])
-  const system = within(groups[3]!.parentElement!)
-  for (const name of ['iwlwifi_1 · temp1', 'acpitz · temp1', 'mt7921_phy0 · temp1', 'board · VRM'])
+  expect(screen.getByRole('button', { name: 'Processor 40 °C' })).toBeTruthy()
+  expect(screen.getByText('Core 2').compareDocumentPosition(screen.getByText('Core 10'))).toBe(4)
+  const system = within(screen.getByRole('heading', { name: 'System' }).parentElement!)
+  for (const name of ['iwlwifi_1', 'acpitz', 'mt7921_phy0', 'VRM'])
     expect(system.getByText(name)).toBeTruthy()
   expect(system.getByText('Unavailable')).toBeTruthy()
   expect(screen.getByText('0 RPM')).toBeTruthy()
-  expect(screen.getByText('unknown · temp1').closest('section')?.querySelector('h3')?.textContent).toBe('Other')
+  expect(screen.getByText('unknown').closest('section')?.querySelector('h3')?.textContent).toBe('Other')
+  fireEvent.click(screen.getByRole('button', { name: '°F' }))
+  expect(screen.getByRole('button', { name: 'Processor 104 °F' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /NVMe SSD/ }))
+  expect(screen.getByRole('heading', { name: /NVMe SSD nvme/ })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '°C' }))
 
   sockets[0]!.sendSample({ ...next(1), sensors: { ...ok, value: [temperature('k10temp · Tctl', 0)] } })
-  expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('CPU')
-  expect(screen.getByText('0 °C')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Processor 0 °C' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.queryByText('NVMe SSD')).toBeNull()
 })
 
 test('searches each child, executable and window without offering to kill a tab host', async () => {

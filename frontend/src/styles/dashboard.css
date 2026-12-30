@@ -143,31 +143,15 @@ h2 svg {
   padding-block: 3px;
 }
 .resources,
-.settings,
-.thermal {
+.settings {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   align-items: start;
 }
-.gauge,
 .track {
   overflow: hidden;
   border-radius: 10px;
-}
-.gauge {
-  flex: 1;
-  background: var(--track);
-  height: 8px;
-}
-.gauge i {
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, #94b8d5, #ffb355);
-  border-radius: inherit;
-}
-.gauge .charge {
-  background: var(--mint);
 }
 .resource summary {
   display: grid;
@@ -265,16 +249,12 @@ output {
   padding: 8px 0 20px;
   flex-wrap: wrap;
 }
-.hardware,
 .leaders,
 form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: start;
-}
-.hardware .trend {
-  margin-bottom: 29px;
 }
 .section-title,
 .leaders h2 {
@@ -284,20 +264,6 @@ form {
 }
 .section-title time {
   font-size: 12px;
-  white-space: nowrap;
-}
-.temperature-group h3 {
-  margin: 12px 0 2px;
-  font-size: 14px;
-}
-.temperature-group + .temperature-group {
-  border-top: 1px solid var(--line);
-  margin-top: 8px;
-}
-.temperature-group .pair span:first-child {
-  overflow-wrap: anywhere;
-}
-.temperature-group strong {
   white-space: nowrap;
 }
 .pair {
@@ -490,8 +456,7 @@ form {
 }
 @media (max-width: 1050px) {
   .resources,
-  .settings,
-  .thermal {
+  .settings {
     grid-template-columns: minmax(0, 1fr);
   }
 }
