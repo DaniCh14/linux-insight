@@ -2,9 +2,12 @@
 
 # Linux Insight
 
-**A Linux system monitor that runs locally and works offline.**
+[![Open Live Demo](https://img.shields.io/badge/Live_Demo-087F6B?style=for-the-badge&logo=githubpages&logoColor=white)](https://danich14.github.io/linux-insight/)
 
-Track resource usage, find busy processes and investigate alerts in your browser.
+**Try it in your browser with simulated data. No installation or account required.**<br>
+To monitor your own Linux computer, follow the [Quick start](#quick-start).
+
+Linux Insight tracks resource usage, processes and alerts locally, even when offline.
 
 **Languages**<br>
 ![Python 3.12](https://img.shields.io/badge/Python_3.12-3776AB?logo=python&logoColor=white)
@@ -63,17 +66,11 @@ Track resource usage, find busy processes and investigate alerts in your browser
 
 ## Interactive demo
 
-Explore the dashboard with simulated data that changes every second. Try **CPU & RAM**, pause a chart, search for a process or switch to the light theme. The demo runs entirely in your browser. It cannot inspect your computer, stop processes, change services or contact AI providers.
+[Open the live demo](https://danich14.github.io/linux-insight/) and start exploring immediately. **You can skip Quick start.** The charts update every second using simulated readings generated in your browser.
 
-Build a standalone HTML file from the repository root with Node.js 24 and npm.
+Try expanding the CPU chart on **Overview**, pausing the graphs in **CPU & RAM** or searching for Firefox in **Processes**. The demo cannot read your system, stop processes, change services or contact AI providers.
 
-```bash
-cd frontend
-npm ci
-npm run demo
-```
-
-Open `frontend/demo/dist/index.html` in your browser. You can share this single file or open it offline without installing Linux Insight.
+To share the demo, send the link above. For an offline copy, see the [standalone demo build instructions](frontend/README.md#offline-evaluation-demo).
 
 ## Screenshots
 
@@ -94,6 +91,8 @@ All views below use the same simulated system. Select an image to see it at full
 - **Optional diagnostics** — Ask questions in English or Romanian, follow up and inspect the evidence behind an answer.
 
 ## Quick start
+
+**Only follow these steps to monitor your own Linux computer.** To explore the interface without installing anything, [open the live demo](https://danich14.github.io/linux-insight/).
 
 Use Linux with Git, [Python 3.12](.python-version), uv, [Node.js 24 LTS](.nvmrc) and npm. The first install needs internet access or populated package caches. Monitoring works offline after setup.
 
