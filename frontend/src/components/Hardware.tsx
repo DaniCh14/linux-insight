@@ -22,14 +22,72 @@ function BatteryIcon({ level }: { level: number | null | undefined }) {
   )
 }
 
+type DetailItem = [string, string, (number | null)?]
+
+function DetailRows({ items }: { items: DetailItem[] }) {
+  return items.map(([name, value, level], index) => (
+    <div className="pair" key={index}>
+      <span>
+        {name === 'Health' && <HeartPulse aria-hidden className="health-icon" />}
+        {name}
+      </span>
+      {level != null && (
+        <span className="gauge" aria-hidden>
+          <i
+            className={name === 'Charge' ? 'charge' : ''}
+            style={{ width: Math.max(0, Math.min(100, level)) + '%' }}
+          />
+        </span>
+      )}
+      <strong>{value}</strong>
+    </div>
+  ))
+}
+
+const categories = ['CPU', 'GPU', 'Storage', 'System', 'Other'] as const
+type Category = (typeof categories)[number]
+
+function temperatureCategory(name: string): Category {
+  const [chip = '', label = ''] = name.toLowerCase().split(' · ')
+  if (/^(coretemp|k10temp|k8temp|zenpower|cpu_thermal|cpu_temp)$/.test(chip)) return 'CPU'
+  if (/^(amdgpu|radeon|nouveau|nvidia|i915|xe|gpu_thermal)$/.test(chip)) return 'GPU'
+  if (/^(nvme|drivetemp|hddtemp)$/.test(chip)) return 'Storage'
+  if (/^(acpi|iwlwifi|wifi|mt7|ath1[012]k|rtw8|pch_|nct[0-9]|it87|asus_|gigabyte|dell_smm)/.test(chip))
+    return 'System'
+  if (/\b(acpi|wi[- ]?fi|motherboard|mainboard|chipset|pch|vrm|system)\b/.test(chip + ' ' + label))
+    return 'System'
+  return 'Other'
+}
+
+function TemperatureGroups({ items }: { items: DetailItem[] }) {
+  const groups = new Map<Category, DetailItem[]>()
+  for (const item of items) {
+    const category = temperatureCategory(item[0])
+    const group = groups.get(category) ?? []
+    group.push(item)
+    groups.set(category, group)
+  }
+  return categories.map((category) => {
+    const group = groups.get(category)
+    return group && (
+      <section className="temperature-group" key={category}>
+        <h3>{category}</h3>
+        <DetailRows items={group} />
+      </section>
+    )
+  })
+}
+
 function Detail({
   title,
   at,
   items,
+  temperatures = false,
 }: {
   title: string
   at: string
-  items: [string, string, (number | null)?][]
+  items: DetailItem[]
+  temperatures?: boolean
 }) {
   return (
     <section className="card">
@@ -39,7 +97,7 @@ function Detail({
             <BatteryIcon level={items.find(([name]) => name === 'Charge')?.[2]} />
           ) : title.startsWith('Fans') ? (
             <Fan aria-hidden />
-          ) : title.startsWith('Temperatures') ? (
+          ) : temperatures ? (
             <Thermometer />
           ) : null}
           {title}
@@ -47,23 +105,11 @@ function Detail({
         <Timestamp at={at} />
       </div>
       {items.length ? (
-        items.map(([name, value, level], index) => (
-          <div className="pair" key={index}>
-            <span>
-              {name === 'Health' && <HeartPulse aria-hidden className="health-icon" />}
-              {name}
-            </span>
-            {level != null && (
-              <span className="gauge" aria-hidden>
-                <i
-                  className={name === 'Charge' ? 'charge' : ''}
-                  style={{ width: Math.max(0, Math.min(100, level)) + '%' }}
-                />
-              </span>
-            )}
-            <strong>{value}</strong>
-          </div>
-        ))
+        temperatures ? (
+          <TemperatureGroups items={items} />
+        ) : (
+          <DetailRows items={items} />
+        )
       ) : (
         <p>Unavailable</p>
       )}
@@ -142,6 +188,7 @@ export function Hardware({ data }: { data: Metrics }) {
     return (
       <Detail
         title={(unit === 'RPM' ? 'Fans' : 'Temperatures') + ' · hwmon'}
+        temperatures={unit === '°C'}
         at={sensors.measured_at}
         items={(sensors.value ?? [])
           .filter((s) => s.unit === unit)

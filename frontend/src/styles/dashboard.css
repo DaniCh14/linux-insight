@@ -286,6 +286,20 @@ form {
   font-size: 12px;
   white-space: nowrap;
 }
+.temperature-group h3 {
+  margin: 12px 0 2px;
+  font-size: 14px;
+}
+.temperature-group + .temperature-group {
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+}
+.temperature-group .pair span:first-child {
+  overflow-wrap: anywhere;
+}
+.temperature-group strong {
+  white-space: nowrap;
+}
 .pair {
   padding: 6px 0;
   color: var(--muted);

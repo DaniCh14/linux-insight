@@ -326,6 +326,41 @@ test('separates integrated memory from dedicated VRAM, health and charge', () =>
   expect(screen.getByText('Health').nextElementSibling?.textContent).toBe('90.0%')
 })
 
+test('groups hwmon temperatures and updates visible groups independently of fans', () => {
+  render(<Dashboard />)
+  const temperature = (name: string, value: number | null = 42) => ({ name, unit: '°C' as const, value })
+  sockets[0]!.sendSample({
+    ...snapshot,
+    sensors: {
+      ...ok,
+      value: [
+        temperature('unknown · temp1'),
+        temperature('iwlwifi_1 · temp1', null),
+        temperature('acpitz · temp1'),
+        temperature('mt7921_phy0 · temp1'),
+        temperature('board · VRM'),
+        temperature('nvme · Composite'),
+        temperature('amdgpu · edge'),
+        temperature('coretemp · Core 0'),
+        { name: 'board · fan1', unit: 'RPM', value: 0 },
+      ],
+    },
+  })
+  fireEvent.click(screen.getByText('Power & Thermals'))
+  const groups = screen.getAllByRole('heading', { level: 3 })
+  expect(groups.map((h) => h.textContent)).toEqual(['CPU', 'GPU', 'Storage', 'System', 'Other'])
+  const system = within(groups[3]!.parentElement!)
+  for (const name of ['iwlwifi_1 · temp1', 'acpitz · temp1', 'mt7921_phy0 · temp1', 'board · VRM'])
+    expect(system.getByText(name)).toBeTruthy()
+  expect(system.getByText('Unavailable')).toBeTruthy()
+  expect(screen.getByText('0 RPM')).toBeTruthy()
+  expect(screen.getByText('unknown · temp1').closest('section')?.querySelector('h3')?.textContent).toBe('Other')
+
+  sockets[0]!.sendSample({ ...next(1), sensors: { ...ok, value: [temperature('k10temp · Tctl', 0)] } })
+  expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('CPU')
+  expect(screen.getByText('0 °C')).toBeTruthy()
+})
+
 test('searches each child, executable and window without offering to kill a tab host', async () => {
   const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => [{ pid: 42, start: 100 }] })
   vi.stubGlobal('fetch', fetch)
