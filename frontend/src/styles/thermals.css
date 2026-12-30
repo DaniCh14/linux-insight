@@ -5,9 +5,7 @@ main.monitor-page:has(.thermals) {
   --divider: #48494e;
   --warm: #ff9f20;
   --heat: linear-gradient(90deg, #9ccbec, #ffe5b1 65%, #ffc054);
-  display: grid;
-  grid-template-columns: 27.6% minmax(0, 1fr);
-  min-height: 100vh;
+  padding: 0 1.65cqw 1.3em;
   font-size: clamp(14px, 1.44cqw, 26px);
   line-height: 1.32;
 }
@@ -16,87 +14,67 @@ main.monitor-page:has(.thermals) {
   --warm: #b45500;
   --heat: linear-gradient(90deg, #468dc1, #d68018);
 }
-.thermal-summary {
-  background: var(--rail);
-  border-right: 1px solid var(--track);
-  padding: 1.3em 1.8em 1.8em;
-  display: flex;
-  flex-direction: column;
-  gap: 1.9em;
-}
+.thermal-summary,
 .thermal-summary h1,
-.thermal-summary h3,
-.thermal-time,
-.fan-reading,
+.power > div,
+.power h3,
 .battery-health,
+.thermal-time,
 .thermal-heading,
-.thermal-feature,
 .thermal-heading [role='group'],
-.core-readings > div > div,
-.sensor-readings > div > div {
+.thermal-feature,
+.fan-reading,
+.thermals [role='status'] {
   display: flex;
   align-items: center;
-  gap: 0.8em;
+  gap: 1em;
+}
+.thermal-summary,
+.thermal-heading,
+.fan-reading {
+  justify-content: space-between;
+}
+.thermal-summary {
+  flex-wrap: wrap;
+  padding: 0.65em 0.85em 0.8em;
+  border-bottom: 1px solid var(--divider);
 }
 .thermal-summary h1 {
-  font-size: 1.34em;
-  gap: 0.65em;
+  font-size: 1.28em;
   letter-spacing: -0.02em;
+  gap: 0.65em;
 }
-.thermal-summary svg {
-  width: 1.45em;
-  height: 1.45em;
+.thermal-summary h1 svg,
+.thermal-detail :is(h2,h3) svg {
+  color: var(--warm);
+  width: 1.2em;
+  height: 1.2em;
   flex-shrink: 0;
 }
-.thermal-summary h1 svg {
-  width: 1.1em;
-  height: 1.1em;
-  color: var(--warm);
+.power {
+  width: 48%;
 }
-.thermal-summary h2 {
-  font-size: 0.95em;
-  color: var(--muted);
-  margin-bottom: 1.25em;
-}
-.thermal-summary section + section {
-  border-top: 1px solid var(--divider);
-  padding-top: 1.25em;
-}
-.thermals .thermal-summary section button {
-  justify-content: flex-start;
-  gap: 1em;
-  text-align: left;
-  font-size: inherit;
-  width: calc(100% + 1.6em);
-  margin: 0 -0.8em 0.25em;
-  padding: 0.58em 0.8em;
-  border-radius: 0.5em;
-}
-.thermal-summary section button:hover {
-  background: var(--hover);
-}
-.thermal-summary section button[aria-pressed='true'] {
-  background: var(--line);
-  font-weight: 550;
-}
-.thermal-summary button[aria-pressed='true'] svg {
-  color: var(--warm);
-}
-.thermal-summary :is(button,h3) span {
-  margin-left: auto;
-  text-align: right;
-}
-.thermal-summary section:first-of-type {
-  margin-bottom: -0.9em;
-}
-.thermal-summary h3 {
+.power > div {
+  gap: 1.2em;
   font-weight: 500;
-  margin-top: 1.2em;
+}
+.power > div + div {
+  margin-top: 0.6em;
+}
+.power h3 {
+  gap: 0.9em;
+}
+.power h3 svg {
+  width: 1.65em;
+  height: 1.65em;
+}
+.power .battery-level {
+  color: var(--mint);
 }
 .thermal-bar {
   height: 0.42em;
+  background: color-mix(in srgb, var(--track) 80%, var(--muted));
   border-radius: 1em;
-  background: var(--track);
   overflow: hidden;
   flex: 1;
 }
@@ -107,61 +85,52 @@ main.monitor-page:has(.thermals) {
   border-radius: inherit;
 }
 .power .thermal-bar {
-  margin: 0.9em 0;
   height: 0.56em;
 }
 .power .thermal-bar i {
   background: var(--mint);
 }
-.power .battery-level {
-  color: var(--mint);
+.battery-health,
+.thermal-time,
+.thermal-feature,
+.core-readings,
+.thermals small {
+  color: var(--muted);
+}
+.battery-health {
+  border-left: 1px solid var(--muted);
+  padding-left: 1.2em;
+  gap: 0.65em;
+  white-space: nowrap;
+  font-weight: 400;
 }
 .power .health-icon {
   width: 1em;
   height: 1em;
 }
-.battery-health,
-.fan-reading,
-.thermal-heading,
-.sensor-readings > div > div {
-  justify-content: space-between;
-}
-.battery-health,
-.thermal-time,
-.thermals small,
-.core-readings,
-.thermal-feature {
-  color: var(--muted);
-}
-.thermal-time {
-  margin-top: auto;
-  gap: 0.7em;
-  font-size: 0.9em;
-}
 .thermal-time svg {
-  width: 1.15em;
+  width: 1.1em;
+  height: 1.1em;
 }
 .thermal-time time {
   font-size: inherit;
 }
-.thermal-detail {
-  padding: 1.55em 1.7em;
-  min-width: 0;
+.thermal-heading {
+  padding: 0.95em 0.45em 0 0.85em;
 }
 .thermal-heading h2 {
-  font-size: 1.76em;
+  font-size: 1.5em;
   flex-wrap: wrap;
-  gap: 0.55em;
+  gap: 0.75em;
   font-weight: 700;
 }
 .thermals small {
+  display: block;
+  font-size: 0.85em;
   font-weight: 400;
-  font-size: 0.9em;
-  margin-left: 1.15em;
 }
 .thermal-heading small {
-  font-size: 0.56em;
-  margin: 0;
+  font-size: 0.67em;
 }
 .thermal-heading [role='group'] {
   border: 1px solid var(--divider);
@@ -179,13 +148,12 @@ main.monitor-page:has(.thermals) {
   color: white;
 }
 .thermal-feature {
-  gap: 2.2em;
-  padding: 1.3em 2em 1.4em 0;
-  border-bottom: 1px solid var(--divider);
+  gap: 4em;
+  padding: 0.85em 2.5em 0.95em 0.95em;
 }
 .thermal-feature strong {
   display: block;
-  font-size: 2.25em;
+  font-size: 2.2em;
   line-height: 1.13;
   letter-spacing: -0.04em;
 }
@@ -236,98 +204,118 @@ main.monitor-page:has(.thermals) {
   top: 0.7em;
   font-size: 0.9em;
 }
-.thermal-detail h3 {
-  font-size: 1.2em;
+.core-readings,
+.thermal-detail > .sensor-readings {
+  padding: 0 1em 1.15em;
+}
+.core-readings h3 {
+  font-size: 1.15em;
   font-weight: 700;
   color: var(--ink);
-  margin-bottom: 0.55em;
-}
-.core-readings,
-.sensor-readings {
-  padding: 0.95em 0 1.2em;
+  margin-bottom: 0.45em;
 }
 .core-readings > div,
 .thermal-others {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 4em;
+  gap: 0 4em;
 }
 .core-readings > div {
   grid-auto-flow: column;
-  column-gap: 3em;
 }
-.core-readings > div > div {
-  min-height: 1.82em;
-}
-.core-readings span {
-  min-width: 4.2em;
+.core-readings > div > div,
+.sensor-readings > div > div {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 5em minmax(0, 1fr) minmax(3em, auto);
+  column-gap: 1.4em;
+  min-height: 1.72em;
 }
 .core-readings strong,
 .sensor-readings strong {
   font-weight: 500;
   text-align: right;
-  min-width: 3.2em;
 }
-.thermal-others {
+.thermal-others:not(:empty) {
   border-top: 1px solid var(--divider);
+  padding: 1.15em 0.15em 0;
+  gap: 1em;
+}
+.thermal-others .sensor-readings,
+.thermal-fans {
+  border-radius: 0.65em;
+  border: 1px solid var(--track);
+  background: color-mix(in srgb, var(--panel) 40%, var(--bg));
+  padding: 0.8em 1.1em 0.55em;
+}
+.thermals .sensor-readings h3 button,
+.thermal-fans h2 {
+  font-size: 1.4em;
+  font-weight: 700;
+  padding: 0;
+  gap: 0.85em;
+  margin-bottom: 0.4em;
+}
+.thermals .sensor-readings h3 button:hover {
+  color: var(--warm);
 }
 .sensor-readings > div > div {
-  border-bottom: 1px solid var(--divider);
-  padding: 0.3em 0;
+  grid-template-columns: 6.7em minmax(0, 1fr) minmax(4.2em, auto);
+  padding: 0.45em 0;
+  column-gap: 1.2em;
 }
-@container (max-width: 940px) {
+.sensor-readings > div > div + div,
+.fan-reading + .fan-reading {
+  border-top: 1px solid var(--divider);
+}
+.thermal-fans {
+  margin-top: 1em;
+}
+.fan-reading {
+  padding: 0.4em 0;
+}
+@container (max-width: 860px) {
+  .power {
+    order: 1;
+    width: 100%;
+  }
+  .core-readings > div {
+    column-gap: 2em;
+  }
+  .sensor-readings > div > div,
+  .core-readings > div > div {
+    column-gap: 0.65em;
+  }
+}
+@container (max-width: 640px) {
   .thermals {
-    grid-template-columns: 255px minmax(0, 1fr);
+    padding-inline: 0.65em;
   }
-  .core-readings > div,
-  .thermal-others {
-    column-gap: 1.5em;
-  }
-}
-@container (max-width: 760px) {
-  .thermals {
-    display: block;
-    min-height: auto;
-  }
-  .thermal-summary {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1em 2.5em;
-    border: 0;
-  }
-  .thermal-summary h1,
-  .thermal-summary [role='status'],
-  .thermal-time {
-    grid-column: 1 / -1;
-  }
-  .thermal-summary section + section {
-    border: 0;
-    padding: 0;
-  }
-  .thermal-summary section:first-of-type {
-    margin: 0;
-  }
-}
-@container (max-width: 560px) {
-  .thermal-summary,
   .thermal-others,
   .core-readings > div {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-flow: row;
   }
-  .thermal-summary,
-  .thermal-detail {
-    padding: 1.3em;
-  }
   .thermal-heading,
-  .thermal-feature {
+  .thermal-feature,
+  .power > div {
     flex-wrap: wrap;
+    gap: 0.65em;
+  }
+  .thermal-heading h2 {
+    font-size: 1.25em;
   }
   .thermal-feature {
-    gap: 1em;
-    padding-inline: 1em;
+    padding-inline: 1.3em;
   }
   .temperature-scale {
     flex-basis: 100%;
+  }
+  .power .thermal-bar {
+    min-width: 4em;
+  }
+  .battery-health {
+    border: 0;
+    padding: 0;
   }
 }

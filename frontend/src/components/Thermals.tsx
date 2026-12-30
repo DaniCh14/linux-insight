@@ -85,15 +85,14 @@ function TemperatureScale({ value, fahrenheit }: { value: number | null; fahrenh
 function Power({ batteries }: { batteries: Metrics['batteries'] }) {
   return (
     <section className="power">
-      <h2>Power</h2>
       {batteries.value?.length ? batteries.value.map((b) => (
         <div key={b.name} title={b.name + ' · ' + new Date(batteries.measured_at).toLocaleString('en-GB')}>
           <h3>
             <BatteryIcon level={b.charge_percent} />
             Battery{batteries.value!.length > 1 && ' · ' + b.name}
-            <span>{b.charge_percent == null ? 'Unavailable' : Number(b.charge_percent.toFixed(1)) + '%'}</span>
           </h3>
           {b.charge_percent != null && <div className="thermal-bar"><i style={{ width: width(b.charge_percent) }} /></div>}
+          <span>{b.charge_percent == null ? 'Unavailable' : Number(b.charge_percent.toFixed(1)) + '%'}</span>
           <div className="battery-health">
             <span><HeartPulse aria-hidden className="health-icon" />Health</span>
             <span>{pct(b.health_percent)}</span>
@@ -104,19 +103,26 @@ function Power({ batteries }: { batteries: Metrics['batteries'] }) {
   )
 }
 
-function SensorRows({ group, featured, format }: {
+function SensorRows({ group, select, format }: {
   group: Group
-  featured: boolean
+  select?: (category: Category) => void
   format: (v: number | null) => string
 }) {
   const { category, title, rows, primary } = group
-  const cores = featured && category === 'CPU'
+  const Icon = icons[category]
+  const cores = !select && category === 'CPU'
   const visible = cores && /^(package|tctl|tdie)/i.test(primary.label)
     ? rows.filter((r) => r !== primary) : rows
   if (!visible.length) return null
   return (
     <section className={cores ? 'core-readings' : 'sensor-readings'}>
-      <h3>{cores ? 'Core temperatures' : title}</h3>
+      {cores ? <h3>Core temperatures</h3> : select && (
+        <h3>
+          <button onClick={() => select(category)} title={'Show ' + title + ' on the scale'}>
+            <Icon aria-hidden />{title}
+          </button>
+        </h3>
+      )}
       <div style={cores ? { gridTemplateRows: 'repeat(' + Math.ceil(visible.length / 2) + ', auto)' } : undefined}>
         {visible.map((row, i) => {
           const label = rowName(row, category)
@@ -124,7 +130,7 @@ function SensorRows({ group, featured, format }: {
           return (
             <div key={i} title={row.name}>
               <span>{label}{showChip && <small>{row.chip}</small>}</span>
-              {cores && <div className="thermal-bar">{row.value != null && <i style={{ width: width(row.value) }} />}</div>}
+              <div className="thermal-bar">{row.value != null && <i style={{ width: width(row.value) }} />}</div>
               <strong>{format(row.value)}</strong>
             </div>
           )
@@ -140,6 +146,7 @@ export function Thermals({ data, status, retry }: { data: Metrics; status?: stri
   const { sensors, batteries } = data
   const groups = groupTemperatures(sensors.value)
   const active = groups.find((g) => g.category === selected) ?? groups[0]
+  const ActiveIcon = active ? icons[active.category] : Thermometer
   const fans = sensors.value?.filter((s) => s.unit === 'RPM') ?? []
   function format(v: number | null) {
     if (v == null) return 'Unavailable'
@@ -149,25 +156,7 @@ export function Thermals({ data, status, retry }: { data: Metrics; status?: stri
     <div className="thermals">
       <div className="thermal-summary">
         <h1><Activity aria-hidden />Power &amp; Thermals</h1>
-        {status && <p role="status">{status}{retry && <button onClick={retry}>Retry</button>}</p>}
-        <section>
-          <h2>Temperatures</h2>
-          {groups.map((group) => {
-            const Icon = icons[group.category]
-            return (
-              <button key={group.category} aria-pressed={group === active} onClick={() => select(group.category)}>
-                <Icon aria-hidden />{group.title} <span>{format(group.primary.value)}</span>
-              </button>
-            )
-          })}
-        </section>
         <Power batteries={batteries} />
-        {fans.length > 0 && <section>
-          <h2><Fan aria-hidden />Fans</h2>
-          {fans.map((fan, i) => <div className="fan-reading" key={i}>
-            {fan.name}<span>{fan.value == null ? 'Unavailable' : fan.value + ' RPM'}</span>
-          </div>)}
-        </section>}
         <div className="thermal-time">
           <Clock aria-hidden />
           <time title="Local sensor sample time" dateTime={sensors.measured_at}>
@@ -175,10 +164,11 @@ export function Thermals({ data, status, retry }: { data: Metrics; status?: stri
           </time>
         </div>
       </div>
+      {status && <p role="status">{status}{retry && <button onClick={retry}>Retry</button>}</p>}
       <div className="thermal-detail">
         {active ? <>
           <div className="thermal-heading">
-            <h2>{active.title} <small>{active.primary.chip}</small></h2>
+            <h2><ActiveIcon aria-hidden />{active.title} <small>{active.primary.chip}</small></h2>
             <div role="group" aria-label="Temperature unit">
               {[false, true].map((f) => <button key={String(f)} aria-pressed={fahrenheit === f}
                 onClick={() => setFahrenheit(f)}>{f ? '°F' : '°C'}</button>)}
@@ -192,12 +182,18 @@ export function Thermals({ data, status, retry }: { data: Metrics; status?: stri
             </div>
             <TemperatureScale value={active.primary.value} fahrenheit={fahrenheit} />
           </div>
-          <SensorRows group={active} featured format={format} />
+          <SensorRows group={active} format={format} />
           <div className="thermal-others">
             {groups.filter((g) => g !== active).map((g) =>
-              <SensorRows key={g.category} group={g} featured={false} format={format} />)}
+              <SensorRows key={g.category} group={g} select={select} format={format} />)}
           </div>
         </> : <p>Temperatures · {failure(sensors.error)}</p>}
+        {fans.length > 0 && <section className="thermal-fans">
+          <h2><Fan aria-hidden />Fans</h2>
+          {fans.map((fan, i) => <div className="fan-reading" key={i}>
+            {fan.name}<span>{fan.value == null ? 'Unavailable' : fan.value + ' RPM'}</span>
+          </div>)}
+        </section>}
       </div>
     </div>
   )
