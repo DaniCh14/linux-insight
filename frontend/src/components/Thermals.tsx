@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Activity, Cpu, CircuitBoard, HardDrive, Thermometer, Monitor, Clock,
   Battery, BatteryLow, BatteryMedium, BatteryFull, HeartPulse, Fan } from 'lucide-react'
 import type { Metrics } from '../types/metrics'
-import { Timestamp, failure } from './Metrics'
+import { failure } from './Metrics'
 import '../styles/thermals.css'
 
 const pct = (v: number | null) => (v === null ? 'Unavailable' : v.toFixed(1) + '%')
@@ -87,7 +87,7 @@ function Power({ batteries }: { batteries: Metrics['batteries'] }) {
     <section className="power">
       <h2>Power</h2>
       {batteries.value?.length ? batteries.value.map((b) => (
-        <div key={b.name} title={b.name + ' · ' + batteries.measured_at}>
+        <div key={b.name} title={b.name + ' · ' + new Date(batteries.measured_at).toLocaleString('en-GB')}>
           <h3>
             <BatteryIcon level={b.charge_percent} />
             Battery{batteries.value!.length > 1 && ' · ' + b.name}
@@ -168,7 +168,12 @@ export function Thermals({ data, status, retry }: { data: Metrics; status?: stri
             {fan.name}<span>{fan.value == null ? 'Unavailable' : fan.value + ' RPM'}</span>
           </div>)}
         </section>}
-        <div className="thermal-time"><Clock aria-hidden /><Timestamp at={sensors.measured_at} /></div>
+        <div className="thermal-time">
+          <Clock aria-hidden />
+          <time title="Local sensor sample time" dateTime={sensors.measured_at}>
+            {new Date(sensors.measured_at).toLocaleTimeString('en-GB')}
+          </time>
+        </div>
       </div>
       <div className="thermal-detail">
         {active ? <>
